@@ -367,3 +367,71 @@ describe('n8n slack messages', () => {
     expect(buildSlackMessages([site(1, 'pmi')], [], NOW)[0]).not.toContain('tag checks only');
   });
 });
+
+const resultSrc = readFileSync(resolve(process.cwd(), 'n8n/site-result.js'), 'utf8').split(
+  '// ---- n8n glue',
+)[0];
+type Row = { siteId: string; name: string; status: string; detailJson: string };
+type Summary = Record<string, unknown>;
+const { carryForward, slackSummary, slackInputs } = new Function(
+  `${resultSrc}\nreturn { carryForward, slackSummary, slackInputs };`,
+)() as {
+  carryForward: (row: Row, prev: unknown) => Row;
+  slackSummary: (row: Row, prev: unknown) => Summary;
+  slackInputs: (s: Summary[]) => { current: unknown[]; previous: unknown[] };
+};
+
+describe('n8n site result (saved per site)', () => {
+  // Wrong GTM container on the homepage → a critical issue.
+  const wrongGtm = (i: number, group: string) =>
+    run({
+      inv: {
+        ...inv,
+        siteId: `w${i}`,
+        name: `Wrong ${i}`,
+        siteGroup: group,
+        gtmContainerId: 'GTM-OTHER1',
+      },
+    }).row as unknown as Row;
+  const healthy = (i: number) =>
+    run({ inv: { ...inv, siteId: `h${i}`, name: `Healthy ${i}`, siteGroup: 'elite' } })
+      .row as unknown as Row;
+
+  it('keeps the first-seen date of an issue that was already there', () => {
+    const today = wrongGtm(1, 'pmi');
+    const old = JSON.parse(today.detailJson);
+    old.issues.forEach((x: { detectedAt: string }) => (x.detectedAt = '2026-09-01T13:00:00.000Z'));
+    const saved = carryForward(today, { siteId: 'w1', detailJson: JSON.stringify(old) });
+    for (const x of JSON.parse(saved.detailJson).issues)
+      expect(x.detectedAt).toBe('2026-09-01T13:00:00.000Z');
+    expect(carryForward(today, null)).toBe(today);
+    expect(
+      carryForward(today, { siteId: 'w1', isSample: true, detailJson: today.detailJson }),
+    ).toBe(today);
+  });
+
+  it('builds the same Slack messages from summaries as from full rows', () => {
+    const rows = [wrongGtm(1, 'pmi'), wrongGtm(2, 'elite,pmi'), healthy(3), wrongGtm(4, 'pmw')];
+    // w1 had the critical issue yesterday (no new alert); w2 is new; w4 has no previous row.
+    const previous: Row[] = [
+      rows[0]!,
+      { ...rows[1]!, detailJson: JSON.stringify({ issues: [] }) },
+      rows[2]!,
+    ];
+    const prevFor = (r: Row) => previous.find((p) => p.siteId === r.siteId) ?? null;
+    const viaFull = buildSlackMessages(rows, previous, NOW);
+    const { current, previous: prevSlim } = slackInputs(
+      rows.map((r) => slackSummary(r, prevFor(r))),
+    );
+    expect(buildSlackMessages(current, prevSlim, NOW)).toEqual(viaFull);
+    expect(viaFull.filter((m) => m.startsWith(':rotating_light:'))).toHaveLength(2);
+  });
+
+  it('keeps the summary small and skips missing results', () => {
+    const r = healthy(1);
+    const s = slackSummary(r, null);
+    expect(s.previousIssueIds).toBeNull();
+    expect(JSON.stringify(s).length).toBeLessThan(r.detailJson.length);
+    expect(slackInputs([s, {} as Summary]).current).toHaveLength(1);
+  });
+});
