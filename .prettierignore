@@ -1,3 +1,5 @@
 dist
 node_modules
 package-lock.json
+.claude/settings.local.json
+n8n/workflows

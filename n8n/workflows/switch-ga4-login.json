@@ -1,0 +1,230 @@
+{
+  "id": "Hlpvg2HKefGqsxNG",
+  "name": "PMW Analytics Health — switch GA4 login",
+  "versionId": "bd8f21ad-65cb-4d52-a7ec-04e8254a76ee",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d5bead80-f58f-4bdd-a13b-6adbf43dd04f",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sites whose GA4 account no PMW login can read (Nov 2026: all under <login email>,\n// whose Google sign-in is blocked, and not admin, so the service account can't be added).\n// They switch to tag checks only: website checks still run, GA4 data needs admin approval.\nconst TAG_ONLY = new Set([/* 122 site IDs, kept in n8n only */]);\nreturn $input.all()\n  .filter(i => TAG_ONLY.has(i.json.siteId))\n  .map(i => ({ json: { siteId: i.json.siteId, ga4Login: 'tag-only' } }));"
+      },
+      "id": "3c326666-0f74-469d-b13f-533b990c0c59",
+      "name": "Sites to switch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "s3TomuBMaI9qZvC0",
+          "cachedResultName": "pmw_health_inventory"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "siteId",
+              "keyValue": "={{ $json.siteId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ga4Login": "={{ $json.ga4Login }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ga4Login",
+              "displayName": "ga4Login",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1191579-e8d1-41f3-9641-d896e9c11bb8",
+      "name": "Set GA4 login",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "s3TomuBMaI9qZvC0",
+          "cachedResultName": "pmw_health_inventory"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "siteId",
+              "keyValue": "={{ $('Sites to switch').item.json.siteId }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "a08cac1a-81b9-4e63-8186-42a130d8b142",
+      "name": "Read site",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LncFLoKDaiYVsMyS",
+          "cachedResultName": "PMW Analytics Health — Check one site"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {}
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "9eca221d-8fe7-4fcd-bcb9-e2e00dce9e09",
+      "name": "Check site",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "s3TomuBMaI9qZvC0",
+          "cachedResultName": "pmw_health_inventory"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "active",
+              "condition": "isTrue"
+            },
+            {
+              "keyName": "ga4Login",
+              "keyValue": "service-account"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "f2c51f32-8dc5-4dda-b1b8-0c1e144215db",
+      "name": "Read service-account sites",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        128,
+        208
+      ]
+    }
+  ],
+  "connections": {
+    "Sites to switch": {
+      "main": [
+        [
+          {
+            "node": "Set GA4 login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set GA4 login": {
+      "main": [
+        [
+          {
+            "node": "Read site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read site": {
+      "main": [
+        [
+          {
+            "node": "Check site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Read service-account sites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read service-account sites": {
+      "main": [
+        [
+          {
+            "node": "Sites to switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "tags": []
+}

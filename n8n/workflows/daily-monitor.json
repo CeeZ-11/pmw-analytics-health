@@ -1,0 +1,334 @@
+{
+  "id": "eyzNzwXy9ViUHJPp",
+  "name": "PMW Analytics Health — Daily monitor",
+  "versionId": "c2bb40fb-31ee-41f8-927b-59c4cea858c5",
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "America/Los_Angeles",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "1b045f85-f4d0-4261-a206-42372aa18f81",
+      "name": "Every day 6:00 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "s3TomuBMaI9qZvC0",
+          "cachedResultName": "pmw_health_inventory"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "active",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "f1c056ae-cecd-4fb5-be26-9b19633ef846",
+      "name": "Read inventory",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "MYeFzTg03hLu9UpY",
+          "cachedResultName": "pmw_health_sites"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "isSample",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2f567262-56c9-4221-9cdb-dc26c633eb5b",
+      "name": "Remove sample rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        848,
+        304
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "/* PMW Analytics Health — Slack messages for the n8n daily monitor\n * (\"Build Slack messages\" Code node). One alert per site with NEW critical\n * issues (compared with the previous run), then one daily summary PER GROUP\n * (Elite, PMI, …); a site in several groups appears in each. Lists are capped so a 300-site group stays readable; the\n * dashboard link opens that group's full list. */\n\nconst DASHBOARD = 'https://ceez-11.github.io/pmw-analytics-health/#/';\nconst GROUP_LABELS = { elite: 'Elite', pmi: 'PMI', pmw: 'PMW' };\nconst GROUP_ORDER = ['elite', 'pmi', 'pmw'];\nconst MAX_LISTED = 15;\n\nfunction groupLabel(g) {\n  return g ? GROUP_LABELS[g] || g.charAt(0).toUpperCase() + g.slice(1) : 'Ungrouped';\n}\n\nfunction buildSlackMessages(currentRows, previousRows, now) {\n  const cur = currentRows.map((row) => {\n    const d = JSON.parse(row.detailJson);\n    const groups = d.groups && d.groups.length ? d.groups : [d.group || ''];\n    return { row, d, groups };\n  });\n  const prevIssueIds = {};\n  for (const r of previousRows) {\n    if (!r || !r.siteId || r.isSample || !r.detailJson) continue;\n    try {\n      prevIssueIds[r.siteId] = new Set((JSON.parse(r.detailJson).issues || []).map((x) => x.id));\n    } catch (e) {\n      /* ignore unreadable previous rows */\n    }\n  }\n  const link = (s, text) =>\n    `<${DASHBOARD}sites/${encodeURIComponent(s.row.siteId)}|${text || s.row.name}>`;\n  const icon = {\n    critical: ':red_circle:',\n    warning: ':large_yellow_circle:',\n    healthy: ':large_green_circle:',\n  };\n  const order = { critical: 0, warning: 1, healthy: 2 };\n  const messages = [];\n\n  for (const s of cur) {\n    const seen = prevIssueIds[s.row.siteId] || new Set();\n    const fresh = s.d.issues.filter((i) => i.severity === 'critical' && !seen.has(i.id));\n    if (!fresh.length) continue;\n    messages.push(\n      `:rotating_light: *Critical: ${s.row.name}* (${s.d.domain}) · ${s.groups.map(groupLabel).join(' + ')}\\n` +\n        fresh.map((i) => `• *${i.title}* — ${i.detail}`).join('\\n') +\n        `\\n${link(s, 'Open in dashboard')}`,\n    );\n  }\n\n  const date = now.toLocaleDateString('en-US', {\n    weekday: 'short',\n    month: 'short',\n    day: 'numeric',\n    timeZone: 'America/Los_Angeles',\n  });\n  const groups = [...new Set(cur.flatMap((s) => s.groups))].sort((a, b) => {\n    const ia = GROUP_ORDER.indexOf(a);\n    const ib = GROUP_ORDER.indexOf(b);\n    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);\n  });\n  for (const g of groups) {\n    const sites = cur.filter((s) => s.groups.includes(g));\n    const counts = { healthy: 0, warning: 0, critical: 0 };\n    sites.forEach((s) => (counts[s.row.status] += 1));\n    const groupLink = `${DASHBOARD}${g ? `?group=${encodeURIComponent(g)}` : ''}`;\n    const attention = sites\n      .filter((s) => s.row.status !== 'healthy')\n      .sort(\n        (a, b) => order[a.row.status] - order[b.row.status] || a.row.name.localeCompare(b.row.name),\n      );\n    const lines = attention.slice(0, MAX_LISTED).map((s) => {\n      const titles = s.d.issues\n        .slice(0, 2)\n        .map((i) => i.title)\n        .join('; ');\n      const more = s.d.issues.length > 2 ? ` (+${s.d.issues.length - 2} more)` : '';\n      return `${icon[s.row.status]} ${link(s)} — ${titles}${more}`;\n    });\n    if (attention.length > MAX_LISTED) {\n      lines.push(\n        `…and ${attention.length - MAX_LISTED} more — <${groupLink}|see all in the dashboard>`,\n      );\n    }\n    const healthy = sites.filter((s) => s.row.status === 'healthy').map((s) => s.row.name);\n    let text =\n      `*PMW Analytics Health · ${groupLabel(g)} — ${date}*\\n` +\n      `${sites.length} sites · ${icon.healthy} ${counts.healthy} healthy · ${icon.warning} ${counts.warning} warning · ${icon.critical} ${counts.critical} critical`;\n    const tagOnly = sites.filter((s) => s.d.tagChecksOnly).length;\n    if (tagOnly)\n      text += `\\n:information_source: ${tagOnly} site${tagOnly === 1 ? '' : 's'} on tag checks only — GA4 data needs admin approval.`;\n    if (lines.length) text += `\\n\\n*Needs attention*\\n${lines.join('\\n')}`;\n    if (healthy.length && healthy.length <= MAX_LISTED)\n      text += `\\n\\n*Healthy:* ${healthy.join(', ')}`;\n    text += `\\n\\n<${groupLink}|Open ${groupLabel(g)} in the dashboard>`;\n    messages.push(text);\n  }\n  return messages;\n}\n\n/* PMW Analytics Health — saving one site's result inside the n8n\n * \"Check one site\" sub-workflow (\"Carry forward first-seen dates\" and\n * \"Return Slack summary\" Code nodes). Each site saves its own row, so the\n * daily monitor never holds every site's full result (90 days of history\n * each) in memory at once; it only gets back the small summary the Slack\n * messages need. */\n\nfunction parsePrevious(previousRow) {\n  if (!previousRow || previousRow.isSample || !previousRow.detailJson) return null;\n  try {\n    return JSON.parse(previousRow.detailJson);\n  } catch (e) {\n    return null;\n  }\n}\n\n/** The row to save: today's result, with each issue keeping the date it was first seen. */\nfunction carryForward(row, previousRow) {\n  const prev = parsePrevious(previousRow);\n  if (!prev || !row.detailJson) return row;\n  const seen = {};\n  for (const x of prev.issues || []) seen[x.id] = x.detectedAt;\n  const d = JSON.parse(row.detailJson);\n  d.issues.forEach((x) => {\n    if (seen[x.id]) x.detectedAt = seen[x.id];\n  });\n  return { ...row, detailJson: JSON.stringify(d) };\n}\n\n/** What the daily monitor gets back: enough for buildSlackMessages, nothing more.\n *  previousIssueIds is null when the site has no previous result. */\nfunction slackSummary(row, previousRow) {\n  const d = JSON.parse(row.detailJson);\n  const prev = parsePrevious(previousRow);\n  return {\n    siteId: row.siteId,\n    name: row.name,\n    status: row.status,\n    slackJson: JSON.stringify({\n      domain: d.domain,\n      group: d.group,\n      groups: d.groups,\n      tagChecksOnly: d.tagChecksOnly,\n      issues: (d.issues || []).map((x) => ({\n        id: x.id,\n        severity: x.severity,\n        title: x.title,\n        detail: x.detail,\n      })),\n    }),\n    previousIssueIds: prev ? (prev.issues || []).map((x) => x.id) : null,\n  };\n}\n\n/** Turns the summaries back into the (current, previous) rows buildSlackMessages takes. */\nfunction slackInputs(summaries) {\n  const ok = summaries.filter((s) => s && s.siteId && s.slackJson);\n  return {\n    current: ok.map((s) => ({\n      siteId: s.siteId,\n      name: s.name,\n      status: s.status,\n      detailJson: s.slackJson,\n    })),\n    previous: ok\n      .filter((s) => Array.isArray(s.previousIssueIds))\n      .map((s) => ({\n        siteId: s.siteId,\n        detailJson: JSON.stringify({ issues: s.previousIssueIds.map((id) => ({ id })) }),\n      })),\n  };\n}\n\n// ---- n8n glue\nconst { current, previous } = slackInputs($('Check each site').all().map(i => i.json));\nreturn buildSlackMessages(current, previous, new Date()).map(text => ({ json: { text } }));\n"
+      },
+      "id": "2458a85d-fb00-4a22-b32f-12f7b61aea58",
+      "name": "Build Slack messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        304
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b857c436-b0aa-4043-b8e1-34a216580b56",
+      "name": "Run now (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## PMW Analytics Health — Daily monitor\n\nEvery day at 6:00 AM (Pacific): each active site in pmw_health_inventory goes through the **Check one site** sub-workflow (homepage + GTM container, GA4 via the PMW Google logins — ga4Login column, blank = <login email> — 90 days of data, monthly page views, live key events). Results are saved to pmw_health_sites (read by the dashboard API) and posted to #pmw-analytics-monitor.\n\nAnalysis + Slack code is versioned in the pmw-analytics-health repo under n8n/ (with tests). Edit there first.",
+        "height": 220,
+        "width": 900,
+        "color": 4
+      },
+      "id": "9d861054-dd40-405e-aafc-f28b1189c013",
+      "name": "Sticky Note 99d25638",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -128
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "d31dac92-d440-4ca2-bb1f-f9242bd8c118",
+      "name": "If this run fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "pmw-analytics-health",
+          "mode": "name"
+        },
+        "text": "=:warning: *PMW Analytics Health — the daily monitor failed.* Today's results were not updated, so the dashboard is showing yesterday's.\nError: {{ $json.execution.error.message }}\n<{{ $json.execution.url }}|Open the failed run in n8n>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "mrkdwn": true,
+          "unfurl_links": false
+        }
+      },
+      "id": "98756f15-50b2-4417-9965-d66fcd0240d0",
+      "name": "Alert: monitor failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        240,
+        640
+      ],
+      "webhookId": "29457315-1512-42f6-8d83-a6deeadf5055",
+      "credentials": {
+        "slackApi": {
+          "id": "cIqigAuZOR98nCc5",
+          "name": "Slack – PMW Analytics Health bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LncFLoKDaiYVsMyS",
+          "cachedResultName": "PMW Analytics Health — Check one site"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {}
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "499796cf-12a1-492d-967b-771e54a2ff93",
+      "name": "Check each site",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        608,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "pmw-analytics-health",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "mrkdwn": true,
+          "unfurl_links": false
+        }
+      },
+      "id": "96d05681-2d9e-41d9-b459-29455bfaaf63",
+      "name": "Post to #pmw-analytics-health",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1328,
+        304
+      ],
+      "webhookId": "0847fae3-c6b4-4c3e-b67d-714f71b0fbe8",
+      "credentials": {
+        "slackApi": {
+          "id": "cIqigAuZOR98nCc5",
+          "name": "Slack – PMW Analytics Health bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every day 6:00 AM": {
+      "main": [
+        [
+          {
+            "node": "Read inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove sample rows": {
+      "main": [
+        [
+          {
+            "node": "Build Slack messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Slack messages": {
+      "main": [
+        [
+          {
+            "node": "Post to #pmw-analytics-health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (test)": {
+      "main": [
+        [
+          {
+            "node": "Read inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If this run fails": {
+      "main": [
+        [
+          {
+            "node": "Alert: monitor failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read inventory": {
+      "main": [
+        [
+          {
+            "node": "Check each site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check each site": {
+      "main": [
+        [
+          {
+            "node": "Remove sample rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [
+    {
+      "id": "ddc10e0c-1d23-4f05-b5cf-590888890d12",
+      "name": "Check sites",
+      "nodeIds": [
+        "f1c056ae-cecd-4fb5-be26-9b19633ef846",
+        "499796cf-12a1-492d-967b-771e54a2ff93"
+      ],
+      "description": "Each active site goes through 'Check one site', which checks it, saves its result for the dashboard and returns a small summary"
+    },
+    {
+      "id": "b987b18d-90fb-468a-b1a8-f9198bdd7f9b",
+      "name": "Notify",
+      "nodeIds": [
+        "2f567262-56c9-4221-9cdb-dc26c633eb5b",
+        "2458a85d-fb00-4a22-b32f-12f7b61aea58",
+        "96d05681-2d9e-41d9-b459-29455bfaaf63"
+      ],
+      "description": "New critical alerts + daily summary per group to #pmw-analytics-health"
+    }
+  ],
+  "tags": []
+}

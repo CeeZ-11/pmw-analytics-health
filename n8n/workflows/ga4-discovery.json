@@ -1,0 +1,312 @@
+{
+  "id": "S9Q3cIoMzA2NXCZY",
+  "name": "PMW Analytics Health — GA4 discovery",
+  "versionId": "85921824-7c54-4f5a-affe-1b8475eccd39",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "92b18f3a-77e2-4e55-bbf9-f7a363247ff0",
+      "name": "Run discovery",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        208,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=200",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "options": {}
+      },
+      "id": "df5447cc-6b22-44c9-8e37-089cf9d89244",
+      "name": "List GA4 properties",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        432,
+        304
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "XdwwePcC7YSoXTYA",
+          "name": "PMW GA4 Service Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const acc of ($input.first().json.accountSummaries || [])) {\n  for (const p of (acc.propertySummaries || [])) {\n    out.push({ json: { propertyId: String(p.property).replace(\"properties/\", \"\"), propertyName: p.displayName, accountName: acc.displayName } });\n  }\n}\nreturn out;"
+      },
+      "id": "daee2cc2-0299-4a7c-ae9a-f0f67a1bb65e",
+      "name": "One item per property",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $json.propertyId }}/dataStreams",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "options": {}
+      },
+      "id": "12b52b86-4137-474e-88e9-4dae8e65673a",
+      "name": "Get data streams",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        864,
+        304
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "XdwwePcC7YSoXTYA",
+          "name": "PMW GA4 Service Account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $(\"One item per property\").item.json.propertyId }}/keyEvents",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "options": {}
+      },
+      "id": "1f608914-8c01-4b29-af5c-265a5b2c3f32",
+      "name": "Get key events",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1088,
+        304
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "XdwwePcC7YSoXTYA",
+          "name": "PMW GA4 Service Account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "s3TomuBMaI9qZvC0",
+          "cachedResultName": "pmw_health_inventory"
+        },
+        "returnAll": true
+      },
+      "id": "f21ed3b5-847a-4b66-8dc5-ebafe764f123",
+      "name": "Read inventory",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1312,
+        304
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// GA4 creates these key events automatically on new properties; none of them\n// fire from a PM website on their own (purchase = ecommerce; qualify_lead /\n// close_convert_lead = CRM lifecycle events meant for offline import).\nconst IGNORED_KEY_EVENTS = ['purchase', 'qualify_lead', 'close_convert_lead'];\nconst props = $(\"One item per property\").all().map(i => i.json);\nconst streams = $(\"Get data streams\").all().map(i => i.json);\nconst keys = $(\"Get key events\").all().map(i => i.json);\nconst byMid = {};\nprops.forEach((p, i) => {\n  const conv = ((keys[i] && keys[i].keyEvents) || []).map(k => k.eventName).filter(n => n && !IGNORED_KEY_EVENTS.includes(n));\n  for (const s of ((streams[i] && streams[i].dataStreams) || [])) {\n    const mid = s.webStreamData && s.webStreamData.measurementId;\n    if (mid) byMid[mid] = { propertyId: p.propertyId, propertyName: p.propertyName, accountName: p.accountName, uri: s.webStreamData.defaultUri, conversions: conv };\n  }\n});\nconst sites = $input.all().map(i => i.json).filter(r => r.siteId);\nconst report = { propertiesVisible: props.length, matched: [], unmatched: [] };\nconst out = [];\nfor (const s of sites) {\n  const m = byMid[s.ga4MeasurementId];\n  if (!m) { report.unmatched.push(s.siteId + \" (\" + s.ga4MeasurementId + \")\"); continue; }\n  report.matched.push(s.siteId + \" -> \" + m.propertyId + \" \" + m.propertyName + \" [\" + m.conversions.join(\", \") + \"]\");\n  out.push({ json: { siteId: s.siteId, ga4PropertyId: m.propertyId, expectedConversions: m.conversions.join(\",\"), propertyName: m.propertyName, accountName: m.accountName } });\n}\nif (!out.length) out.push({ json: { siteId: \"__none__\" } });\nout.forEach(o => { o.json.report = report; });\nreturn out;"
+      },
+      "id": "c676d1e7-081d-4621-a9cc-cb8c84421db1",
+      "name": "Match properties to sites",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "s3TomuBMaI9qZvC0",
+          "cachedResultName": "pmw_health_inventory"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "siteId",
+              "keyValue": "={{ $json.siteId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ga4PropertyId": "={{ $json.ga4PropertyId }}",
+            "expectedConversions": "={{ $json.expectedConversions }}"
+          },
+          "schema": [
+            {
+              "id": "ga4PropertyId",
+              "displayName": "ga4PropertyId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expectedConversions",
+              "displayName": "expectedConversions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7c19bbbf-55f3-4ba6-8245-0c682aa57f5e",
+      "name": "Save property ID + conversions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1744,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## GA4 discovery\n\nAsks GA4 which properties the PMW service account can read, matches each property to a site in pmw_health_inventory by measurement ID, and saves the property ID + key events (conversions). Re-run whenever you add sites or grant new GA4 access. Read-only on GA4.",
+        "width": 700,
+        "color": 5
+      },
+      "id": "f9a4c84e-ced6-4056-8517-435967cffb34",
+      "name": "Sticky Note 3c84ab88",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        -32
+      ]
+    }
+  ],
+  "connections": {
+    "Run discovery": {
+      "main": [
+        [
+          {
+            "node": "List GA4 properties",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List GA4 properties": {
+      "main": [
+        [
+          {
+            "node": "One item per property",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per property": {
+      "main": [
+        [
+          {
+            "node": "Get data streams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get data streams": {
+      "main": [
+        [
+          {
+            "node": "Get key events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get key events": {
+      "main": [
+        [
+          {
+            "node": "Read inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read inventory": {
+      "main": [
+        [
+          {
+            "node": "Match properties to sites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match properties to sites": {
+      "main": [
+        [
+          {
+            "node": "Save property ID + conversions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [
+    {
+      "id": "57e37456-ec57-4e50-8a97-8544a0996934",
+      "name": "Read GA4",
+      "nodeIds": [
+        "df5447cc-6b22-44c9-8e37-089cf9d89244",
+        "daee2cc2-0299-4a7c-ae9a-f0f67a1bb65e",
+        "12b52b86-4137-474e-88e9-4dae8e65673a",
+        "1f608914-8c01-4b29-af5c-265a5b2c3f32"
+      ],
+      "description": "Lists accessible GA4 properties with their web streams and key events"
+    },
+    {
+      "id": "23782971-3310-4648-9d0d-a9ccd7f70436",
+      "name": "Update inventory",
+      "nodeIds": [
+        "f21ed3b5-847a-4b66-8dc5-ebafe764f123",
+        "c676d1e7-081d-4621-a9cc-cb8c84421db1",
+        "7c19bbbf-55f3-4ba6-8245-0c682aa57f5e"
+      ],
+      "description": "Matches properties to sites by measurement ID and saves property ID + conversions"
+    }
+  ],
+  "tags": []
+}

@@ -15,7 +15,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "check": "tsc --noEmit && vitest run && prettier --check .",
+    "n8n:export": "node scripts/export-n8n.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

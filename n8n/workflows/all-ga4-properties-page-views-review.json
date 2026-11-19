@@ -1,0 +1,1034 @@
+{
+  "id": "mhHtTm9FumLD4ynN",
+  "name": "PMW — All GA4 properties: page views review",
+  "versionId": "9f20335f-2345-47d0-9ddf-fa4f62c857f8",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## PMW — all GA4 properties (review)\n\nRun manually. Branch per PMW Google login (1 <login email> · 2 <login email> · 3 <login email> · 4 <login email>): lists every GA4 property it can see, its website streams and page views per month (12 full months + this month), saved per login + property to the data table pmw_all_properties. Duplicates across logins are removed when the total is calculated. Read-only (analytics.readonly).",
+        "height": 200,
+        "width": 760,
+        "color": 4
+      },
+      "id": "364e7651-451f-43d4-8c27-b68227b15999",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -64
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1b8d9ea8-0c63-43d3-ae79-7dd8d4a3281c",
+      "name": "Run review",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://analyticsadmin.googleapis.com/v1beta/accountSummaries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pageSize",
+              "value": "200"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          }
+        }
+      },
+      "id": "4fc3b6be-4aa8-4edf-829b-a5b2406ca55d",
+      "name": "List properties 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        256,
+        208
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "dO79n0FXH20qNjMK",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per GA4 property this login can see.\nconst out = [];\nfor (const it of $input.all())\n  for (const a of it.json.accountSummaries || [])\n    for (const p of a.propertySummaries || [])\n      out.push({ json: { login: \"<login email>\", accountId: a.account.split('/')[1], accountName: a.displayName, property: p.property, propertyId: p.property.split('/')[1], propertyName: p.displayName } });\nreturn out;"
+      },
+      "id": "d63c1abb-723f-4c77-b1d6-e2d4a3337c96",
+      "name": "Properties 1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/{{ $json.property }}/dataStreams",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 8
+            }
+          }
+        }
+      },
+      "id": "7e06c500-1d5d-4082-b69c-601633273d9d",
+      "name": "Data streams 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        736,
+        208
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "dO79n0FXH20qNjMK",
+          "name": "GA4 – <login email>"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://analyticsdata.googleapis.com/v1beta/' + $('Properties 1').item.json.property + ':runReport' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"dateRanges\": [{\"startDate\": \"{{ $now.minus({ months: 12 }).startOf('month').toFormat('yyyy-MM-dd') }}\", \"endDate\": \"today\"}], \"dimensions\": [{\"name\": \"yearMonth\"}], \"metrics\": [{\"name\": \"screenPageViews\"}], \"limit\": 50}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 8
+            }
+          }
+        }
+      },
+      "id": "9de20142-cc18-484b-a3c5-97b70dc93fda",
+      "name": "Page views 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        976,
+        208
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "dO79n0FXH20qNjMK",
+          "name": "GA4 – <login email>"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const props = $('Properties 1').all();\nconst streams = $('Data streams 1').all();\nconst reports = $input.all();\nconst current = $now.toFormat('yyyyMM');\nconst err = (r) => (r && r.error ? String(r.error.message || r.error.description || JSON.stringify(r.error)).slice(0, 300) : '');\nreturn props.map((p, i) => {\n  const s = (streams[i] || {}).json || {};\n  const r = (reports[i] || {}).json || {};\n  const web = (s.dataStreams || []).filter((d) => d.webStreamData);\n  const months = {};\n  for (const row of r.rows || []) months[row.dimensionValues[0].value] = Number(row.metricValues[0].value) || 0;\n  const full = Object.entries(months).filter(([m]) => m < current);\n  const withData = Object.entries(months).filter(([, v]) => v > 0).map(([m]) => m).sort();\n  return { json: {\n    login: p.json.login,\n    accountId: p.json.accountId,\n    accountName: p.json.accountName,\n    propertyId: p.json.propertyId,\n    propertyName: p.json.propertyName,\n    websites: web.map((d) => d.webStreamData.defaultUri || '').filter(Boolean).join(' | '),\n    measurementIds: web.map((d) => d.webStreamData.measurementId).join(' | '),\n    streamCreated: web.map((d) => (d.createTime || '').slice(0, 10)).sort()[0] || '',\n    monthsJson: JSON.stringify(months),\n    total12: full.reduce((t, [, v]) => t + v, 0),\n    lastMonthWithData: withData.length ? withData[withData.length - 1] : '',\n    error: err(r) || err(s),\n    runAt: $now.toISO(),\n  } };\n});"
+      },
+      "id": "49691294-e98e-40e7-b47c-6a9bb7463c06",
+      "name": "Build rows 1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BK6lPoRk6Ofzug5I",
+          "cachedResultName": "pmw_all_properties"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "login",
+              "keyValue": "={{ $json.login }}"
+            },
+            {
+              "keyName": "propertyId",
+              "keyValue": "={{ $json.propertyId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        },
+        "options": {}
+      },
+      "id": "3e297ff4-056a-43fc-a4ed-a83fcac238bd",
+      "name": "Save 1",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1456,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://analyticsadmin.googleapis.com/v1beta/accountSummaries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pageSize",
+              "value": "200"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          }
+        }
+      },
+      "id": "b1bfce0c-a70a-462a-b05c-77d72cfbffb6",
+      "name": "List properties 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        256,
+        416
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "Ftmzf5WN2fa8myKI",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per GA4 property this login can see.\nconst out = [];\nfor (const it of $input.all())\n  for (const a of it.json.accountSummaries || [])\n    for (const p of a.propertySummaries || [])\n      out.push({ json: { login: \"<login email>\", accountId: a.account.split('/')[1], accountName: a.displayName, property: p.property, propertyId: p.property.split('/')[1], propertyName: p.displayName } });\nreturn out;"
+      },
+      "id": "70cb91bf-d25d-45cb-8361-9995cce6c823",
+      "name": "Properties 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/{{ $json.property }}/dataStreams",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 8
+            }
+          }
+        }
+      },
+      "id": "1cd6a2fb-43de-4433-95ef-88d4b8fdb1ef",
+      "name": "Data streams 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        736,
+        416
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "Ftmzf5WN2fa8myKI",
+          "name": "GA4 – <login email>"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://analyticsdata.googleapis.com/v1beta/' + $('Properties 2').item.json.property + ':runReport' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"dateRanges\": [{\"startDate\": \"{{ $now.minus({ months: 12 }).startOf('month').toFormat('yyyy-MM-dd') }}\", \"endDate\": \"today\"}], \"dimensions\": [{\"name\": \"yearMonth\"}], \"metrics\": [{\"name\": \"screenPageViews\"}], \"limit\": 50}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 8
+            }
+          }
+        }
+      },
+      "id": "55b4dc00-f4a9-4ff5-a8bc-3f975b1768a3",
+      "name": "Page views 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        976,
+        416
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "Ftmzf5WN2fa8myKI",
+          "name": "GA4 – <login email>"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const props = $('Properties 2').all();\nconst streams = $('Data streams 2').all();\nconst reports = $input.all();\nconst current = $now.toFormat('yyyyMM');\nconst err = (r) => (r && r.error ? String(r.error.message || r.error.description || JSON.stringify(r.error)).slice(0, 300) : '');\nreturn props.map((p, i) => {\n  const s = (streams[i] || {}).json || {};\n  const r = (reports[i] || {}).json || {};\n  const web = (s.dataStreams || []).filter((d) => d.webStreamData);\n  const months = {};\n  for (const row of r.rows || []) months[row.dimensionValues[0].value] = Number(row.metricValues[0].value) || 0;\n  const full = Object.entries(months).filter(([m]) => m < current);\n  const withData = Object.entries(months).filter(([, v]) => v > 0).map(([m]) => m).sort();\n  return { json: {\n    login: p.json.login,\n    accountId: p.json.accountId,\n    accountName: p.json.accountName,\n    propertyId: p.json.propertyId,\n    propertyName: p.json.propertyName,\n    websites: web.map((d) => d.webStreamData.defaultUri || '').filter(Boolean).join(' | '),\n    measurementIds: web.map((d) => d.webStreamData.measurementId).join(' | '),\n    streamCreated: web.map((d) => (d.createTime || '').slice(0, 10)).sort()[0] || '',\n    monthsJson: JSON.stringify(months),\n    total12: full.reduce((t, [, v]) => t + v, 0),\n    lastMonthWithData: withData.length ? withData[withData.length - 1] : '',\n    error: err(r) || err(s),\n    runAt: $now.toISO(),\n  } };\n});"
+      },
+      "id": "ff449b7b-88e9-4ec7-917f-67856945ab40",
+      "name": "Build rows 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BK6lPoRk6Ofzug5I",
+          "cachedResultName": "pmw_all_properties"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "login",
+              "keyValue": "={{ $json.login }}"
+            },
+            {
+              "keyName": "propertyId",
+              "keyValue": "={{ $json.propertyId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        },
+        "options": {}
+      },
+      "id": "4c35e6f2-f56d-44d7-84f5-03eb6a27a579",
+      "name": "Save 2",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1456,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://analyticsadmin.googleapis.com/v1beta/accountSummaries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pageSize",
+              "value": "200"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          }
+        }
+      },
+      "id": "ef8df66f-b43f-432d-b875-58ce24c050b2",
+      "name": "List properties 3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        256,
+        640
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "JD3lYL4FYyfJ1I0k",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per GA4 property this login can see.\nconst out = [];\nfor (const it of $input.all())\n  for (const a of it.json.accountSummaries || [])\n    for (const p of a.propertySummaries || [])\n      out.push({ json: { login: \"<login email>\", accountId: a.account.split('/')[1], accountName: a.displayName, property: p.property, propertyId: p.property.split('/')[1], propertyName: p.displayName } });\nreturn out;"
+      },
+      "id": "84854a3c-822e-469e-98da-98036421a6f7",
+      "name": "Properties 3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/{{ $json.property }}/dataStreams",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 8
+            }
+          }
+        }
+      },
+      "id": "6682700e-ce38-40f9-b716-1b9368ea417a",
+      "name": "Data streams 3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        736,
+        640
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "JD3lYL4FYyfJ1I0k",
+          "name": "GA4 – <login email>"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://analyticsdata.googleapis.com/v1beta/' + $('Properties 3').item.json.property + ':runReport' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"dateRanges\": [{\"startDate\": \"{{ $now.minus({ months: 12 }).startOf('month').toFormat('yyyy-MM-dd') }}\", \"endDate\": \"today\"}], \"dimensions\": [{\"name\": \"yearMonth\"}], \"metrics\": [{\"name\": \"screenPageViews\"}], \"limit\": 50}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 8
+            }
+          }
+        }
+      },
+      "id": "513cea6f-01ae-456d-a153-22bd2ffe236c",
+      "name": "Page views 3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        976,
+        640
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "JD3lYL4FYyfJ1I0k",
+          "name": "GA4 – <login email>"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const props = $('Properties 3').all();\nconst streams = $('Data streams 3').all();\nconst reports = $input.all();\nconst current = $now.toFormat('yyyyMM');\nconst err = (r) => (r && r.error ? String(r.error.message || r.error.description || JSON.stringify(r.error)).slice(0, 300) : '');\nreturn props.map((p, i) => {\n  const s = (streams[i] || {}).json || {};\n  const r = (reports[i] || {}).json || {};\n  const web = (s.dataStreams || []).filter((d) => d.webStreamData);\n  const months = {};\n  for (const row of r.rows || []) months[row.dimensionValues[0].value] = Number(row.metricValues[0].value) || 0;\n  const full = Object.entries(months).filter(([m]) => m < current);\n  const withData = Object.entries(months).filter(([, v]) => v > 0).map(([m]) => m).sort();\n  return { json: {\n    login: p.json.login,\n    accountId: p.json.accountId,\n    accountName: p.json.accountName,\n    propertyId: p.json.propertyId,\n    propertyName: p.json.propertyName,\n    websites: web.map((d) => d.webStreamData.defaultUri || '').filter(Boolean).join(' | '),\n    measurementIds: web.map((d) => d.webStreamData.measurementId).join(' | '),\n    streamCreated: web.map((d) => (d.createTime || '').slice(0, 10)).sort()[0] || '',\n    monthsJson: JSON.stringify(months),\n    total12: full.reduce((t, [, v]) => t + v, 0),\n    lastMonthWithData: withData.length ? withData[withData.length - 1] : '',\n    error: err(r) || err(s),\n    runAt: $now.toISO(),\n  } };\n});"
+      },
+      "id": "f3856444-6152-4703-b421-941a82bf42d7",
+      "name": "Build rows 3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BK6lPoRk6Ofzug5I",
+          "cachedResultName": "pmw_all_properties"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "login",
+              "keyValue": "={{ $json.login }}"
+            },
+            {
+              "keyName": "propertyId",
+              "keyValue": "={{ $json.propertyId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        },
+        "options": {}
+      },
+      "id": "6d449d87-72bb-4fa6-89e2-ce8e89402182",
+      "name": "Save 3",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1456,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://analyticsadmin.googleapis.com/v1beta/accountSummaries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pageSize",
+              "value": "200"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          }
+        }
+      },
+      "id": "2073b728-ab9a-477b-9d66-8baf02dc57fc",
+      "name": "List properties 4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        256,
+        864
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "FFxOo9VUOmMggsiD",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per GA4 property this login can see.\nconst out = [];\nfor (const it of $input.all())\n  for (const a of it.json.accountSummaries || [])\n    for (const p of a.propertySummaries || [])\n      out.push({ json: { login: \"<login email>\", accountId: a.account.split('/')[1], accountName: a.displayName, property: p.property, propertyId: p.property.split('/')[1], propertyName: p.displayName } });\nreturn out;"
+      },
+      "id": "fc9229a8-2186-4f4d-8c2b-95f58d0aa031",
+      "name": "Properties 4",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/{{ $json.property }}/dataStreams",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 8
+            }
+          }
+        }
+      },
+      "id": "bc30cd7a-5887-405b-9a4c-31a7a0272274",
+      "name": "Data streams 4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        736,
+        864
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "FFxOo9VUOmMggsiD",
+          "name": "GA4 – <login email>"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://analyticsdata.googleapis.com/v1beta/' + $('Properties 4').item.json.property + ':runReport' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"dateRanges\": [{\"startDate\": \"{{ $now.minus({ months: 12 }).startOf('month').toFormat('yyyy-MM-dd') }}\", \"endDate\": \"today\"}], \"dimensions\": [{\"name\": \"yearMonth\"}], \"metrics\": [{\"name\": \"screenPageViews\"}], \"limit\": 50}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 8
+            }
+          }
+        }
+      },
+      "id": "29045a8d-3e33-4d40-a205-382309b7cd88",
+      "name": "Page views 4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        976,
+        864
+      ],
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "FFxOo9VUOmMggsiD",
+          "name": "GA4 – <login email>"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const props = $('Properties 4').all();\nconst streams = $('Data streams 4').all();\nconst reports = $input.all();\nconst current = $now.toFormat('yyyyMM');\nconst err = (r) => (r && r.error ? String(r.error.message || r.error.description || JSON.stringify(r.error)).slice(0, 300) : '');\nreturn props.map((p, i) => {\n  const s = (streams[i] || {}).json || {};\n  const r = (reports[i] || {}).json || {};\n  const web = (s.dataStreams || []).filter((d) => d.webStreamData);\n  const months = {};\n  for (const row of r.rows || []) months[row.dimensionValues[0].value] = Number(row.metricValues[0].value) || 0;\n  const full = Object.entries(months).filter(([m]) => m < current);\n  const withData = Object.entries(months).filter(([, v]) => v > 0).map(([m]) => m).sort();\n  return { json: {\n    login: p.json.login,\n    accountId: p.json.accountId,\n    accountName: p.json.accountName,\n    propertyId: p.json.propertyId,\n    propertyName: p.json.propertyName,\n    websites: web.map((d) => d.webStreamData.defaultUri || '').filter(Boolean).join(' | '),\n    measurementIds: web.map((d) => d.webStreamData.measurementId).join(' | '),\n    streamCreated: web.map((d) => (d.createTime || '').slice(0, 10)).sort()[0] || '',\n    monthsJson: JSON.stringify(months),\n    total12: full.reduce((t, [, v]) => t + v, 0),\n    lastMonthWithData: withData.length ? withData[withData.length - 1] : '',\n    error: err(r) || err(s),\n    runAt: $now.toISO(),\n  } };\n});"
+      },
+      "id": "4b9dadcf-f772-42e8-bc77-205637f3abc6",
+      "name": "Build rows 4",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BK6lPoRk6Ofzug5I",
+          "cachedResultName": "pmw_all_properties"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "login",
+              "keyValue": "={{ $json.login }}"
+            },
+            {
+              "keyName": "propertyId",
+              "keyValue": "={{ $json.propertyId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        },
+        "options": {}
+      },
+      "id": "169e09dc-9e62-4b8d-83f9-456a3e5f7d6f",
+      "name": "Save 4",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1456,
+        864
+      ]
+    }
+  ],
+  "connections": {
+    "Run review": {
+      "main": [
+        [
+          {
+            "node": "List properties 1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "List properties 2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "List properties 3",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "List properties 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List properties 1": {
+      "main": [
+        [
+          {
+            "node": "Properties 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Properties 1": {
+      "main": [
+        [
+          {
+            "node": "Data streams 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data streams 1": {
+      "main": [
+        [
+          {
+            "node": "Page views 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page views 1": {
+      "main": [
+        [
+          {
+            "node": "Build rows 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build rows 1": {
+      "main": [
+        [
+          {
+            "node": "Save 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List properties 2": {
+      "main": [
+        [
+          {
+            "node": "Properties 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Properties 2": {
+      "main": [
+        [
+          {
+            "node": "Data streams 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data streams 2": {
+      "main": [
+        [
+          {
+            "node": "Page views 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page views 2": {
+      "main": [
+        [
+          {
+            "node": "Build rows 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build rows 2": {
+      "main": [
+        [
+          {
+            "node": "Save 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List properties 3": {
+      "main": [
+        [
+          {
+            "node": "Properties 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Properties 3": {
+      "main": [
+        [
+          {
+            "node": "Data streams 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data streams 3": {
+      "main": [
+        [
+          {
+            "node": "Page views 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page views 3": {
+      "main": [
+        [
+          {
+            "node": "Build rows 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build rows 3": {
+      "main": [
+        [
+          {
+            "node": "Save 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List properties 4": {
+      "main": [
+        [
+          {
+            "node": "Properties 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Properties 4": {
+      "main": [
+        [
+          {
+            "node": "Data streams 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data streams 4": {
+      "main": [
+        [
+          {
+            "node": "Page views 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page views 4": {
+      "main": [
+        [
+          {
+            "node": "Build rows 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build rows 4": {
+      "main": [
+        [
+          {
+            "node": "Save 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [
+    {
+      "id": "faa3c802-4ead-4d9b-b70c-3f3852f59e44",
+      "name": "1 · <login email>",
+      "nodeIds": [
+        "4fc3b6be-4aa8-4edf-829b-a5b2406ca55d",
+        "d63c1abb-723f-4c77-b1d6-e2d4a3337c96",
+        "7e06c500-1d5d-4082-b69c-601633273d9d",
+        "9de20142-cc18-484b-a3c5-97b70dc93fda",
+        "49691294-e98e-40e7-b47c-6a9bb7463c06",
+        "3e297ff4-056a-43fc-a4ed-a83fcac238bd"
+      ],
+      "description": "Properties, streams and monthly page views visible to this login"
+    },
+    {
+      "id": "8bbd2775-bb43-49b5-9853-8de3b48bdb5c",
+      "name": "2 · <login email>",
+      "nodeIds": [
+        "b1bfce0c-a70a-462a-b05c-77d72cfbffb6",
+        "70cb91bf-d25d-45cb-8361-9995cce6c823",
+        "1cd6a2fb-43de-4433-95ef-88d4b8fdb1ef",
+        "55b4dc00-f4a9-4ff5-a8bc-3f975b1768a3",
+        "ff449b7b-88e9-4ec7-917f-67856945ab40",
+        "4c35e6f2-f56d-44d7-84f5-03eb6a27a579"
+      ],
+      "description": "Properties, streams and monthly page views visible to this login"
+    },
+    {
+      "id": "f161dcb9-b3ea-44fd-a08d-868d5fa51879",
+      "name": "3 · <login email>",
+      "nodeIds": [
+        "ef8df66f-b43f-432d-b875-58ce24c050b2",
+        "84854a3c-822e-469e-98da-98036421a6f7",
+        "6682700e-ce38-40f9-b716-1b9368ea417a",
+        "513cea6f-01ae-456d-a153-22bd2ffe236c",
+        "f3856444-6152-4703-b421-941a82bf42d7",
+        "6d449d87-72bb-4fa6-89e2-ce8e89402182"
+      ],
+      "description": "Properties, streams and monthly page views visible to this login"
+    },
+    {
+      "id": "1b60ef6c-6b37-4f06-8ca9-17af65af0547",
+      "name": "4 · <login email>",
+      "nodeIds": [
+        "2073b728-ab9a-477b-9d66-8baf02dc57fc",
+        "fc9229a8-2186-4f4d-8c2b-95f58d0aa031",
+        "bc30cd7a-5887-405b-9a4c-31a7a0272274",
+        "29045a8d-3e33-4d40-a205-382309b7cd88",
+        "4b9dadcf-f772-42e8-bc77-205637f3abc6",
+        "169e09dc-9e62-4b8d-83f9-456a3e5f7d6f"
+      ],
+      "description": "Properties, streams and monthly page views visible to this login"
+    }
+  ],
+  "tags": []
+}

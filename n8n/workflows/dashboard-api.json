@@ -1,0 +1,691 @@
+{
+  "id": "lGH9gLbQOrz3AlqB",
+  "name": "PMW Analytics Health — Dashboard API",
+  "versionId": "1fc7ee52-47cc-424e-b4d5-4f4c549b88ba",
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "path": "pmw-analytics-health/health-summary",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://ceez-11.github.io,http://localhost:5173,http://localhost:5174,http://localhost:5175"
+        }
+      },
+      "id": "7653b628-c83e-4ca7-8744-788134d07819",
+      "name": "GET /health-summary",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        208
+      ],
+      "webhookId": "e1557171-abb6-41e4-af62-d68470477311",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Hj5oZjcvHanQTGDW",
+          "name": "PMW Dashboard Access"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "MYeFzTg03hLu9UpY",
+          "cachedResultName": "pmw_health_sites"
+        },
+        "returnAll": true
+      },
+      "id": "ad7848a8-66fd-438f-b8a3-bc89af135a51",
+      "name": "Read all sites (summary)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        208
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => r.siteId);\nconst count = s => rows.filter(r => r.status === s).length;\nconst checked = rows.map(r => r.lastChecked).filter(Boolean).sort();\nconst body = {\n  generatedAt: new Date().toISOString(),\n  lastRunAt: checked.length ? checked[checked.length - 1] : null,\n  total: rows.length,\n  healthy: count(\"healthy\"),\n  warning: count(\"warning\"),\n  critical: count(\"critical\"),\n  isSample: rows.some(r => r.isSample === true)\n};\nreturn [{ json: { statusCode: 200, body: JSON.stringify(body) } }];"
+      },
+      "id": "c3233838-5c11-41d1-a710-ed263a459062",
+      "name": "Build summary JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "84e87bd6-b092-46e3-90c9-1fdbe1edc154",
+      "name": "Respond summary",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        960,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "path": "pmw-analytics-health/sites",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://ceez-11.github.io,http://localhost:5173,http://localhost:5174,http://localhost:5175"
+        }
+      },
+      "id": "7c55c223-67bd-4ea0-8cc4-26fde690f4eb",
+      "name": "GET /sites",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        416
+      ],
+      "webhookId": "65ec0cce-c1c7-4b1f-ade9-daa7639e895c",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Hj5oZjcvHanQTGDW",
+          "name": "PMW Dashboard Access"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "MYeFzTg03hLu9UpY",
+          "cachedResultName": "pmw_health_sites"
+        },
+        "returnAll": true
+      },
+      "id": "1ee4caa1-7a8d-4273-a206-b2f6ba71d441",
+      "name": "Read all sites (list)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        416
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => r.siteId && r.summaryJson);\nconst sites = rows.map(r => JSON.parse(r.summaryJson));\nsites.sort((a, b) => String(a.name).localeCompare(String(b.name)));\nreturn [{ json: { statusCode: 200, body: JSON.stringify(sites) } }];"
+      },
+      "id": "ca332a00-9888-4696-9cc8-83c0c8d411fa",
+      "name": "Build sites JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "367e434e-0cfa-4825-a4d6-55847318410d",
+      "name": "Respond sites",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        960,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "path": "pmw-analytics-health/site",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://ceez-11.github.io,http://localhost:5173,http://localhost:5174,http://localhost:5175"
+        }
+      },
+      "id": "e67a8194-1c9e-48d5-9593-653693bd7074",
+      "name": "GET /site",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        640
+      ],
+      "webhookId": "7ad4dc88-0160-4a02-bd10-659f673fad7f",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Hj5oZjcvHanQTGDW",
+          "name": "PMW Dashboard Access"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "MYeFzTg03hLu9UpY",
+          "cachedResultName": "pmw_health_sites"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "siteId",
+              "keyValue": "={{ $json.query.id ?? \"\" }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "97fb626e-ba8b-452f-b9e6-dbd07f199a43",
+      "name": "Read site by id",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        640
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $input.all().map(i => i.json).find(r => r.siteId && r.detailJson);\nif (!row) return [{ json: { statusCode: 404, body: JSON.stringify({ error: \"Site not found\" }) } }];\nreturn [{ json: { statusCode: 200, body: row.detailJson } }];"
+      },
+      "id": "d259c0f6-7c4b-4de9-8ad7-45a71e364e1e",
+      "name": "Build site JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "8ddb6cd7-f777-4dda-a272-360c0666181d",
+      "name": "Respond site",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        960,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "path": "pmw-analytics-health/site-history",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://ceez-11.github.io,http://localhost:5173,http://localhost:5174,http://localhost:5175"
+        }
+      },
+      "id": "71df47fd-8478-405d-9956-74da23aed4ee",
+      "name": "GET /site-history",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        864
+      ],
+      "webhookId": "b56372bf-181c-480a-b2fe-97561b28fa43",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Hj5oZjcvHanQTGDW",
+          "name": "PMW Dashboard Access"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "MYeFzTg03hLu9UpY",
+          "cachedResultName": "pmw_health_sites"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "siteId",
+              "keyValue": "={{ $json.query.id ?? \"\" }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "b6431747-968b-437c-b6cf-fccda0b36edc",
+      "name": "Read site history by id",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        864
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $input.all().map(i => i.json).find(r => r.siteId && r.historyJson);\nif (!row) return [{ json: { statusCode: 404, body: JSON.stringify({ error: \"Site not found\" }) } }];\nconst q = $(\"GET /site-history\").first().json.query || {};\nconst requested = parseInt(q.days, 10);\nconst days = Number.isFinite(requested) ? Math.min(90, Math.max(1, requested)) : 7;\nconst h = JSON.parse(row.historyJson);\nh.days = (h.days || []).slice(-days);\nreturn [{ json: { statusCode: 200, body: JSON.stringify(h) } }];"
+      },
+      "id": "a53c1be6-3b5c-4ca0-8d28-349424cada60",
+      "name": "Build history JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "5a5ee5c2-8039-4b08-911d-8e909b5262b6",
+      "name": "Respond history",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        960,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## PMW Analytics Health — Dashboard API\n\nRead-only JSON for the GitHub Pages dashboard. Reads precomputed results from the pmw_health_sites data table (written by the monitoring workflow, or the seed workflow for sample data).\n\nNo credentials here and none are returned. CORS is limited to the dashboard origin + localhost. Contract: docs/n8n-api-contract.md in the pmw-analytics-health repo.",
+        "height": 200,
+        "width": 820,
+        "color": 4
+      },
+      "id": "d4a7775f-d838-4ad8-a95c-2fdd2f0ade2b",
+      "name": "Sticky Note dc4b7cd8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        208,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "path": "pmw-analytics-health/all-properties",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://ceez-11.github.io,http://localhost:5173,http://localhost:5174,http://localhost:5175"
+        }
+      },
+      "id": "ede32fd8-58ac-4179-a01a-e5b061d008bf",
+      "name": "GET /all-properties",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        1088
+      ],
+      "webhookId": "74cc45e4-4a3b-465d-b2f8-67e7253d1feb",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Hj5oZjcvHanQTGDW",
+          "name": "PMW Dashboard Access"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BK6lPoRk6Ofzug5I",
+          "cachedResultName": "pmw_all_properties"
+        },
+        "returnAll": true
+      },
+      "id": "b7b0183c-e012-4aa4-8517-4c4aa904c93b",
+      "name": "Read all properties",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        1088
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IffVcDEWT8mXeejU",
+          "cachedResultName": "pmw_all_properties_overrides"
+        },
+        "returnAll": true
+      },
+      "id": "6ae50bc9-492a-4027-ad8f-3342b4346255",
+      "name": "Read team decisions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        1088
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// One entry per GA4 property (merged across the 4 PMW logins) from the latest\n// review run, with 13 months of page views (12 full + current) and any team\n// include/exclude decision. Flags (duplicate, roll-up, stale…) are worked out\n// in the dashboard (src/lib/allProperties.ts).\nconst LOGINS = ['<login email>', '<login email>', '<login email>', '<login email>'];\nconst rows = $('Read all properties').all().map((i) => i.json).filter((r) => r.propertyId && r.runAt);\nconst team = {};\nfor (const i of $('Read team decisions').all()) {\n  const o = i.json;\n  if (o.propertyId) team[String(o.propertyId)] = { counted: o.counted === true, note: o.note || '' };\n}\nconst empty = (latest) => ({ generatedAt: new Date().toISOString(), runAt: latest, months: [], logins: LOGINS, properties: [] });\nif (!rows.length) return [{ json: { statusCode: 200, body: JSON.stringify(empty(null)) } }];\nconst latest = rows.map((r) => r.runAt).sort().pop();\nconst cutoff = Date.parse(latest) - 36 * 3600e3; // only rows from the latest run\nconst [y, m] = latest.slice(0, 7).split('-').map(Number);\nconst months = [];\nfor (let i = 12; i >= 0; i--) months.push(new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7));\nconst byId = {};\nfor (const r of rows) {\n  if (Date.parse(r.runAt) < cutoff) continue;\n  let mj = {};\n  try { mj = JSON.parse(r.monthsJson || '{}'); } catch (e) {}\n  const id = String(r.propertyId);\n  const p = byId[id] || (byId[id] = { id, account: r.accountName || '', name: r.propertyName || '', site: '', mids: '', logins: [], m: null, last: null, n: -1 });\n  const li = LOGINS.indexOf(r.login);\n  if (li >= 0 && !p.logins.includes(li)) p.logins.push(li);\n  const n = Object.keys(mj).length;\n  if (n > p.n) {\n    p.n = n;\n    p.m = months.map((k) => Number(mj[k.replace('-', '')]) || 0);\n    p.last = r.lastMonthWithData ? `${r.lastMonthWithData.slice(0, 4)}-${r.lastMonthWithData.slice(4, 6)}` : null;\n  }\n  if (!p.site && r.websites) p.site = r.websites;\n  if (!p.mids && r.measurementIds) p.mids = r.measurementIds;\n}\nconst properties = Object.values(byId).map((p) => {\n  delete p.n;\n  p.logins.sort();\n  if (team[p.id]) p.team = team[p.id];\n  return p;\n});\nreturn [{ json: { statusCode: 200, body: JSON.stringify({ generatedAt: new Date().toISOString(), runAt: latest, months, logins: LOGINS, properties }) } }];"
+      },
+      "id": "69ccf32c-9ea7-473d-9950-84ae298a2d8f",
+      "name": "Build all-properties JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "d236479c-ef06-479e-816f-a57b02f8df42",
+      "name": "Respond all properties",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1200,
+        1088
+      ]
+    }
+  ],
+  "connections": {
+    "GET /health-summary": {
+      "main": [
+        [
+          {
+            "node": "Read all sites (summary)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read all sites (summary)": {
+      "main": [
+        [
+          {
+            "node": "Build summary JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build summary JSON": {
+      "main": [
+        [
+          {
+            "node": "Respond summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /sites": {
+      "main": [
+        [
+          {
+            "node": "Read all sites (list)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read all sites (list)": {
+      "main": [
+        [
+          {
+            "node": "Build sites JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build sites JSON": {
+      "main": [
+        [
+          {
+            "node": "Respond sites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /site": {
+      "main": [
+        [
+          {
+            "node": "Read site by id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read site by id": {
+      "main": [
+        [
+          {
+            "node": "Build site JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build site JSON": {
+      "main": [
+        [
+          {
+            "node": "Respond site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /site-history": {
+      "main": [
+        [
+          {
+            "node": "Read site history by id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read site history by id": {
+      "main": [
+        [
+          {
+            "node": "Build history JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build history JSON": {
+      "main": [
+        [
+          {
+            "node": "Respond history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /all-properties": {
+      "main": [
+        [
+          {
+            "node": "Read all properties",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read all properties": {
+      "main": [
+        [
+          {
+            "node": "Read team decisions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read team decisions": {
+      "main": [
+        [
+          {
+            "node": "Build all-properties JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build all-properties JSON": {
+      "main": [
+        [
+          {
+            "node": "Respond all properties",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "tags": []
+}

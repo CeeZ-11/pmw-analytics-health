@@ -1,0 +1,1709 @@
+{
+  "id": "LncFLoKDaiYVsMyS",
+  "name": "PMW Analytics Health — Check one site",
+  "versionId": "600e517e-84b3-4fd4-ada0-359098d61a3d",
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "nodes": [
+    {
+      "id": "f8d0b468-92bd-4476-a1c2-10d2ef23b13e",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -180
+      ],
+      "parameters": {
+        "content": "## PMW Analytics Health — Check one site\n\nCalled by the Daily monitor once per active site (inventory row in, one pmw_health_sites row out). Fetches the homepage + GTM container, then GA4 via the login in the site's ga4Login column: blank = <login email> (sees almost every PMW property), or <login email> / <login email> / <login email> / service-account. Conversions come from the property's live GA4 key events. Analysis code: n8n/analyse-site.js in the repo.",
+        "width": 900,
+        "height": 200,
+        "color": 4
+      }
+    },
+    {
+      "id": "5b27bfed-723b-4f57-8342-d1cdba395f74",
+      "name": "Site",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "36874647-e115-4217-ae7a-0b8bcf36b6e9",
+      "name": "Fetch homepage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        400
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36 PMW-Analytics-Health-Monitor"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "85783c2b-e70b-4945-b4cf-69d0773b06be",
+      "name": "Fetch GTM container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        400
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googletagmanager.com/gtm.js?id={{ $('Site').item.json.gtmContainerId }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "270059a2-6c72-4b8d-b79c-53b2aedb794b",
+      "name": "Which GA4 login",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        400
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 7,
+        "output": "={{ ({ '<login email>': 1, '<login email>': 2, '<login email>': 3, 'service-account': 4, 'service-account-2': 5, 'tag-only': 6 })[String($('Site').item.json.ga4Login || '').trim().toLowerCase()] ?? 0 }}"
+      }
+    },
+    {
+      "id": "ed963021-9800-4c8f-bd82-0e9fe6296f07",
+      "name": "Property info 0",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "dO79n0FXH20qNjMK",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "0038b52c-bfe3-4d08-a543-62579b81436c",
+      "name": "Daily report 0",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1160,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"90daysAgo\", \"endDate\": \"yesterday\"}], \"dimensions\": [{\"name\": \"date\"}], \"metrics\": [{\"name\": \"activeUsers\"}, {\"name\": \"sessions\"}, {\"name\": \"eventCount\"}, {\"name\": \"keyEvents\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"date\"}}], \"limit\": 200}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "dO79n0FXH20qNjMK",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "626f18d1-4e48-4bf7-8657-5bf9cdc3c744",
+      "name": "Events report 0",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1360,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"yesterday\", \"endDate\": \"yesterday\", \"name\": \"d1\"}, {\"startDate\": \"7daysAgo\", \"endDate\": \"yesterday\", \"name\": \"cur7\"}, {\"startDate\": \"35daysAgo\", \"endDate\": \"8daysAgo\", \"name\": \"prev28\"}], \"dimensions\": [{\"name\": \"eventName\"}], \"metrics\": [{\"name\": \"eventCount\"}], \"limit\": 1000}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "dO79n0FXH20qNjMK",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "66d2a38b-24fe-4c19-b294-de0c517ddc8e",
+      "name": "Monthly report 0",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1560,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={\"dateRanges\": [{\"startDate\": \"{{ $now.minus({ months: 12 }).startOf('month').toFormat('yyyy-MM-dd') }}\", \"endDate\": \"today\"}], \"dimensions\": [{\"name\": \"yearMonth\"}], \"metrics\": [{\"name\": \"screenPageViews\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"yearMonth\"}}], \"limit\": 50}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "dO79n0FXH20qNjMK",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "aa127b47-e410-4760-a7a9-f91e12d499e5",
+      "name": "Key events 0",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}/keyEvents?pageSize=200",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "dO79n0FXH20qNjMK",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "f35ca699-27a2-4f20-9f3c-118716f0d983",
+      "name": "GA4 results 0",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// GA4 responses for this site (via the webmaster login).\nconst g = (n) => $(n).first().json;\nreturn [{ json: { prop: g('Property info 0'), daily: g('Daily report 0'), evs: g('Events report 0'), monthly: g('Monthly report 0'), keyEvents: g('Key events 0') } }];"
+      }
+    },
+    {
+      "id": "acc93bba-20e5-436f-85f0-92928586305e",
+      "name": "Analyse site",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "/* PMW Analytics Health — per-site analysis, run by the n8n \"Check one site\"\n * sub-workflow (\"Analyse site\" Code node) once per site for the Daily monitor.\n * Kept in the repo so the rules are versioned and testable; the Code node\n * holds a copy of everything above the \"n8n glue\" marker.\n *\n * Input per site: inventory row + raw responses from the homepage fetch, the\n * GTM container, the GA4 Admin property, the GA4 daily report, the GA4\n * events-by-name report and the GA4 monthly page-views report. Output: one pmw_health_sites row (summaryJson /\n * detailJson / historyJson in the shapes of src/types/health.ts). */\n\nconst HISTORY_DAYS = 90;\nconst PERIOD_DAYS = 7;\nconst DAY_MS = 86400000;\n\n// Volume floors so low-traffic noise doesn't raise alarms.\nconst MIN = { users: 50, sessions: 50, events: 200, conversions: 5 };\n\nfunction isoDayInTz(date, tz) {\n  try {\n    return new Intl.DateTimeFormat('en-CA', {\n      timeZone: tz,\n      year: 'numeric',\n      month: '2-digit',\n      day: '2-digit',\n    }).format(date);\n  } catch (e) {\n    return date.toISOString().slice(0, 10);\n  }\n}\nfunction addDays(isoDay, n) {\n  return new Date(Date.parse(isoDay + 'T00:00:00Z') + n * DAY_MS).toISOString().slice(0, 10);\n}\nfunction uniq(a) {\n  return [...new Set(a)];\n}\nfunction num(v) {\n  const n = Number(v);\n  return Number.isFinite(n) ? n : 0;\n}\nfunction errText(r) {\n  if (!r || !r.error) return '';\n  const e = r.error;\n  return String((e && (e.message || e.description)) || e);\n}\n\nfunction buildDays(daily, tz, now) {\n  const yesterday = addDays(isoDayInTz(now, tz), -1);\n  const byDate = {};\n  for (const row of (daily && daily.rows) || []) {\n    const d = row.dimensionValues[0].value; // YYYYMMDD\n    const key = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;\n    const m = row.metricValues.map((x) => num(x.value));\n    byDate[key] = { users: m[0], sessions: m[1], events: m[2], conversions: m[3] };\n  }\n  const days = [];\n  for (let i = HISTORY_DAYS - 1; i >= 0; i--) {\n    const date = addDays(yesterday, -i);\n    days.push({ date, ...(byDate[date] || { users: 0, sessions: 0, events: 0, conversions: 0 }) });\n  }\n  return days;\n}\n\nfunction sum(days, k) {\n  return days.reduce((t, d) => t + d[k], 0);\n}\n\n/* The most recent day can still be filling in on GA4's side, so period\n * comparisons use the 7 complete days ending the day before yesterday. */\nfunction compare(days, conversionsConfigured) {\n  const cur = days.slice(-PERIOD_DAYS - 1, -1);\n  const prev = days.slice(-PERIOD_DAYS * 2 - 1, -PERIOD_DAYS - 1);\n  return ['users', 'sessions', 'events', 'conversions'].map((metric) => {\n    const current = sum(cur, metric);\n    const previous = sum(prev, metric);\n    const changePct = previous ? Math.round(((current - previous) / previous) * 1000) / 10 : 0;\n    let status = 'healthy';\n    let note;\n    const floor = MIN[metric];\n    const tracked = metric !== 'conversions' || conversionsConfigured;\n    if (tracked && previous >= floor && current === 0) {\n      status = 'critical';\n      note =\n        metric === 'conversions'\n          ? 'Possible conversion tracking issue'\n          : `No ${metric} recorded — possible tracking outage`;\n    } else if (tracked && previous >= floor * (metric === 'conversions' ? 2 : 1)) {\n      if (changePct <= -50) {\n        status = 'critical';\n        note =\n          metric === 'conversions'\n            ? 'Possible conversion tracking issue'\n            : `${metric[0].toUpperCase()}${metric.slice(1)} down sharply`;\n      } else if (changePct <= -25) {\n        status = 'warning';\n        note = `${metric[0].toUpperCase()}${metric.slice(1)} well below the previous ${PERIOD_DAYS} days`;\n      } else if (changePct >= 100 && metric !== 'conversions') {\n        status = 'warning';\n        note = 'Unusual spike — check for duplicate tracking';\n      }\n    }\n    return { metric, previous, current, changePct, status, ...(note ? { note } : {}) };\n  });\n}\n\nfunction eventCounts(evs) {\n  // rows: dimensionValues [eventName, dateRange]; ranges d1 / cur7 / prev28\n  const out = {};\n  for (const row of (evs && evs.rows) || []) {\n    const name = row.dimensionValues[0].value;\n    const range = row.dimensionValues[1] ? row.dimensionValues[1].value : 'cur7';\n    out[name] = out[name] || { d1: 0, cur7: 0, prev28: 0 };\n    out[name][range] = num(row.metricValues[0].value);\n  }\n  return out;\n}\n\n/* Page views per calendar month for the last 12 full months plus the current\n * month so far, oldest first. GA4 omits months with no data, so those are\n * filled with 0. Null when the report failed (the dashboard shows \"—\"). */\nconst PAGE_VIEW_MONTHS = 13;\nfunction buildMonths(monthly, tz, now) {\n  if (!monthly || errText(monthly) || !Array.isArray(monthly.rows || [])) return null;\n  const byMonth = {};\n  for (const row of monthly.rows || []) {\n    const ym = row.dimensionValues[0].value; // YYYYMM\n    byMonth[`${ym.slice(0, 4)}-${ym.slice(4, 6)}`] = num(row.metricValues[0].value);\n  }\n  const [y, m] = isoDayInTz(now, tz).split('-').map(Number);\n  const out = [];\n  for (let i = PAGE_VIEW_MONTHS - 1; i >= 0; i--) {\n    const d = new Date(Date.UTC(y, m - 1 - i, 1));\n    const month = d.toISOString().slice(0, 7);\n    out.push({ month, pageViews: byMonth[month] || 0 });\n  }\n  return out;\n}\n\n/* Conversions come from the property's GA4 key events, read live on every\n * run, so new sites need no separate discovery step. GA4 creates these three\n * on new properties automatically; none fire from a PM website on its own. */\nconst IGNORED_KEY_EVENTS = ['purchase', 'qualify_lead', 'close_convert_lead'];\nfunction withLiveConversions(inv, keyEvents) {\n  if (!keyEvents || errText(keyEvents)) return inv; // keep the inventory's list\n  const names = uniq(\n    (keyEvents.keyEvents || [])\n      .map((k) => k && k.eventName)\n      .filter((n) => n && !IGNORED_KEY_EVENTS.includes(n)),\n  );\n  return { ...inv, expectedConversions: names.join(',') };\n}\n\nconst RANK = { pass: 0, unknown: 1, warn: 2, fail: 3 };\nfunction worst(...rs) {\n  return rs.reduce((w, r) => (r && RANK[r] > RANK[w] ? r : w), 'pass');\n}\n\nfunction analyseSite(inv, home, gtm, prop, daily, evs, now, monthly) {\n  const nowIso = now.toISOString();\n  const issues = [];\n  const issue = (code, category, severity, title, detail, comparison, key = '') =>\n    issues.push({\n      id: `${inv.siteId}-${code}${key ? `-${key}` : ''}`,\n      code,\n      category,\n      severity,\n      title,\n      detail,\n      detectedAt: nowIso,\n      ...(comparison ? { comparison } : {}),\n    });\n  const mid = (inv.ga4MeasurementId || '').trim();\n  const gtmId = (inv.gtmContainerId || '').trim();\n  const expectedEvents = String(inv.expectedEvents || '')\n    .split(',')\n    .map((s) => s.trim())\n    .filter(Boolean);\n  const expectedConversions = String(inv.expectedConversions || '')\n    .split(',')\n    .map((s) => s.trim())\n    .filter(Boolean);\n\n  // ---------------------------------------------------------------- website\n  const html =\n    typeof (home && (home.body ?? home.data)) === 'string' ? (home.body ?? home.data) : '';\n  const status = num(home && home.statusCode);\n  const crawlOk =\n    !errText(home) && html.length > 500 && (status === 0 || (status >= 200 && status < 400));\n  const gtmJs = gtm && typeof gtm.data === 'string' && gtm.data.length > 1000 ? gtm.data : '';\n  const gtmIdsOnPage = uniq(html.match(/GTM-[A-Z0-9]{4,10}/g) || []);\n  const gaPattern = /[\"'=](G-[A-Z0-9]{6,12})(?=[\"'&])/g;\n  const gaIds = uniq([...(html + '\\n' + gtmJs).matchAll(gaPattern)].map((m) => m[1]));\n  const otherGa = gaIds.filter((g) => g !== mid);\n  const gtmUnreadable = gtmId && !gtmJs;\n\n  const t = {};\n  if (!crawlOk) {\n    const why = errText(home) || (status ? `HTTP ${status}` : 'empty response');\n    for (const k of ['ga4_tag', 'gtm_container', 'measurement_id', 'duplicate'])\n      t[k] = { result: 'unknown', detail: `Not checked — homepage fetch failed (${why}).` };\n    issue(\n      'crawl_failed',\n      'tracking',\n      'warning',\n      'Website check failed',\n      `The homepage couldn't be loaded (${why}), so tracking checks were skipped. GA4 data checks still ran.`,\n    );\n  } else {\n    if (!gtmId)\n      t.gtm_container = {\n        result: 'unknown',\n        detail: 'No GTM container in the inventory for this site.',\n      };\n    else if (gtmIdsOnPage.includes(gtmId))\n      t.gtm_container = { result: 'pass', detail: `${gtmId} found on the homepage.` };\n    else if (gtmIdsOnPage.length) {\n      t.gtm_container = {\n        result: 'fail',\n        detail: `Expected ${gtmId}, found ${gtmIdsOnPage.join(', ')}.`,\n      };\n      issue(\n        'gtm_container_mismatch',\n        'tracking',\n        'critical',\n        'Incorrect GTM container',\n        `The homepage loads ${gtmIdsOnPage.join(', ')} instead of the expected ${gtmId}.`,\n      );\n    } else {\n      t.gtm_container = { result: 'fail', detail: `${gtmId} not found on the homepage.` };\n      issue(\n        'gtm_missing',\n        'tracking',\n        'critical',\n        'GTM container missing',\n        `The expected GTM container ${gtmId} is no longer on the homepage. This often happens after a theme update or site rebuild.`,\n      );\n    }\n\n    if (gtmUnreadable && !gaIds.length) {\n      t.ga4_tag = {\n        result: 'unknown',\n        detail: `Couldn't read GTM container ${gtmId} to look for the GA4 tag.`,\n      };\n      t.measurement_id = { result: 'unknown', detail: 'Not checked — GTM container unreadable.' };\n    } else if (!gaIds.length) {\n      t.ga4_tag = {\n        result: 'fail',\n        detail: 'No GA4 measurement ID on the homepage or in the GTM container.',\n      };\n      t.measurement_id = { result: 'fail', detail: 'No measurement ID present to compare.' };\n      issue(\n        'ga4_missing',\n        'tracking',\n        'critical',\n        'GA4 missing',\n        'No GA4 tag was found on the homepage or in its GTM container.',\n      );\n    } else {\n      const where = html.includes(mid) ? 'on the homepage' : 'in the GTM container';\n      t.ga4_tag = {\n        result: 'pass',\n        detail: gaIds.includes(mid)\n          ? `${mid} found ${where}.`\n          : `GA4 tag found (${gaIds.join(', ')}).`,\n      };\n      if (gaIds.includes(mid) && !otherGa.length)\n        t.measurement_id = { result: 'pass', detail: 'Sends to the expected GA4 stream.' };\n      else if (gaIds.includes(mid)) {\n        t.measurement_id = {\n          result: 'warn',\n          detail: `Expected ${mid} plus additional ID(s): ${otherGa.join(', ')}.`,\n        };\n        issue(\n          'measurement_id_mismatch',\n          'tracking',\n          'warning',\n          'Additional GA4 measurement ID',\n          `Besides ${mid}, the site also sends to ${otherGa.join(', ')}. Check whether that stream is intentional.`,\n        );\n      } else {\n        t.measurement_id = {\n          result: 'fail',\n          detail: `Expected ${mid}, found ${otherGa.join(', ')}.`,\n        };\n        issue(\n          'measurement_id_mismatch',\n          'tracking',\n          'critical',\n          'Incorrect Measurement ID',\n          `The site sends data to ${otherGa.join(', ')} instead of ${mid}, so this property isn't receiving it.`,\n        );\n      }\n    }\n\n    // Google tags for the expected ID inside the GTM container. Two that both\n    // fire on every page send every page_view twice.\n    const googTagsInGtm = mid\n      ? [\n          ...gtmJs.matchAll(/\"function\":\"__googtag\"[^{}]*?\"vtp_tagId\":\"(G-[A-Z0-9]{6,12})\"/g),\n        ].filter((m) => m[1] === mid).length\n      : 0;\n    if (mid && html.includes(`gtag/js?id=${mid}`) && gtmJs.includes(mid)) {\n      t.duplicate = {\n        result: 'warn',\n        detail: `${mid} is installed both directly on the page and in GTM.`,\n      };\n      issue(\n        'duplicate_tracking',\n        'tracking',\n        'warning',\n        'Potential duplicate tracking',\n        `${mid} is loaded by a hard-coded gtag.js snippet and by GTM, which can double-count page views and events.`,\n      );\n    } else if (googTagsInGtm > 1) {\n      t.duplicate = {\n        result: 'warn',\n        detail: `GTM container has ${googTagsInGtm} Google tags for ${mid}.`,\n      };\n      issue(\n        'duplicate_tracking',\n        'tracking',\n        'warning',\n        'Duplicate Google tag in GTM',\n        `GTM container ${gtmId} has ${googTagsInGtm} Google tags for ${mid}. If they fire on the same pages, every page view is counted ${googTagsInGtm} times. Keep one and remove the others.`,\n      );\n    } else t.duplicate = { result: 'pass', detail: 'One GA4 installation found.' };\n  }\n  t.tracking_request = {\n    result: 'unknown',\n    detail: 'Needs a real browser — not part of the daily HTML check yet.',\n  };\n  const tracking = [\n    ['ga4_tag', 'GA4 detected'],\n    ['gtm_container', 'GTM detected'],\n    ['measurement_id', 'Measurement ID matches inventory'],\n    ['tracking_request', 'Tracking request detected'],\n    ['duplicate', 'No duplicate tracking'],\n  ].map(([key, label]) => ({ key, label, ...t[key] }));\n\n  // ------------------------------------------------------------------- GA4\n  const g = {};\n  let days = [];\n  let comparisons = [];\n  let last24h = null;\n  let eventsList = expectedEvents.map((name) => ({ name, result: 'unknown', count24h: null }));\n  let convItems = expectedConversions.map((name) => ({ name, result: 'unknown', count24h: null }));\n  const ga4Err = errText(daily);\n  const conversionsConfigured = expectedConversions.length > 0;\n  // ga4Login \"tag-only\": no PMW login can read this GA4 account, so only the\n  // website checks run and GA4 data is reported as \"needs admin approval\".\n  const tagOnly =\n    String(inv.ga4Login || '')\n      .trim()\n      .toLowerCase() === 'tag-only';\n  if (tagOnly) {\n    for (const k of ['property_access', 'recent_data', 'events', 'conversions'])\n      g[k] = {\n        result: 'unknown',\n        detail:\n          'Tag checks only — reading GA4 data for this site needs admin approval (a Google Workspace admin must trust the monitor, or the GA4 account admin must add it).',\n      };\n  } else if (!inv.ga4PropertyId) {\n    for (const k of ['property_access', 'recent_data', 'events', 'conversions'])\n      g[k] = { result: 'unknown', detail: 'No GA4 property in the inventory for this site.' };\n    issue(\n      'ga4_not_linked',\n      'analytics',\n      'warning',\n      'GA4 property not linked',\n      'This site has no GA4 property ID in the inventory, so no analytics checks ran.',\n    );\n  } else if (ga4Err || !daily) {\n    const denied = /403|PERMISSION|404|not found/i.test(ga4Err);\n    g.property_access = {\n      result: denied ? 'fail' : 'unknown',\n      detail: ga4Err || 'No response from the GA4 Data API.',\n    };\n    for (const k of ['recent_data', 'events', 'conversions'])\n      g[k] = { result: 'unknown', detail: 'Not checked — GA4 query failed.' };\n    if (denied)\n      issue(\n        'property_inaccessible',\n        'analytics',\n        'critical',\n        'GA4 property inaccessible',\n        `The monitor can't read GA4 property ${inv.ga4PropertyId} with ${inv.ga4Login || 'the default PMW login'} (${ga4Err}). Give that login Viewer access in GA4 → Admin → Property access management, or set the site's ga4Login to a PMW login that can see it.`,\n      );\n    else\n      issue(\n        'ga4_query_failed',\n        'analytics',\n        'warning',\n        'GA4 query failed',\n        `The GA4 Data API returned an error: ${ga4Err || 'no response'}. This is usually temporary.`,\n      );\n  } else {\n    const tz = (prop && prop.timeZone) || 'America/Los_Angeles';\n    days = buildDays(daily, tz, now);\n    comparisons = compare(days, conversionsConfigured);\n    const y = days[days.length - 1];\n    last24h = {\n      users: y.users,\n      sessions: y.sessions,\n      events: y.events,\n      conversions: y.conversions,\n    };\n    g.property_access = { result: 'pass', detail: `GA4 property ${inv.ga4PropertyId} readable.` };\n\n    const baseline = sum(days.slice(-31, -3), 'sessions') / 28;\n    const last2 = days[days.length - 1].sessions + days[days.length - 2].sessions;\n    let noData = false;\n    if (baseline >= 5 && last2 === 0) {\n      noData = true;\n      g.recent_data = {\n        result: 'fail',\n        detail: `0 sessions in the last 2 days (usually ~${Math.round(baseline)}/day).`,\n      };\n      issue(\n        'no_recent_data',\n        'analytics',\n        'critical',\n        'No recent GA4 data',\n        `GA4 recorded no sessions for the last 2 days, against a normal ~${Math.round(baseline)} a day. Tracking may be broken.`,\n      );\n    } else if (y.sessions === 0 && baseline >= 20) {\n      g.recent_data = {\n        result: 'warn',\n        detail: 'No sessions yesterday yet — may be GA4 processing delay.',\n      };\n    } else {\n      g.recent_data = {\n        result: 'pass',\n        detail: `${y.sessions.toLocaleString('en-US')} sessions yesterday.`,\n      };\n    }\n\n    const byName = (k) => comparisons.find((c) => c.metric === k);\n    const usersC = byName('users');\n    const eventsC = byName('events');\n    const convC = byName('conversions');\n    const cmp = (c) => ({\n      metric: c.metric,\n      previous: c.previous,\n      current: c.current,\n      changePct: c.changePct,\n    });\n    if (!noData && usersC.status !== 'healthy' && usersC.changePct < 0) {\n      issue(\n        'traffic_drop',\n        'analytics',\n        usersC.status === 'critical' ? 'critical' : 'warning',\n        'Sudden traffic drop',\n        `Users fell ${Math.abs(usersC.changePct)}% versus the previous ${PERIOD_DAYS} days. Check for an indexing change, a paused campaign, or broken tracking.`,\n        cmp(usersC),\n      );\n    }\n    if (\n      !noData &&\n      eventsC.status !== 'healthy' &&\n      eventsC.changePct < 0 &&\n      usersC.status === 'healthy'\n    ) {\n      issue(\n        'event_drop',\n        'analytics',\n        eventsC.status === 'critical' ? 'critical' : 'warning',\n        'Sudden event drop',\n        `Events fell ${Math.abs(eventsC.changePct)}% while users held steady — a GTM tag or trigger may have stopped firing.`,\n        cmp(eventsC),\n      );\n    }\n    if (eventsC.status === 'warning' && eventsC.changePct >= 100) {\n      issue(\n        'baseline_deviation',\n        'data-quality',\n        'warning',\n        'Unusual event spike',\n        `Events rose ${eventsC.changePct}% versus the previous ${PERIOD_DAYS} days. This can mean duplicate tracking.`,\n        cmp(eventsC),\n      );\n    }\n\n    const counts = eventCounts(evs);\n    const evItems = expectedEvents.map((name) => {\n      const c = counts[name] || { d1: 0, cur7: 0, prev28: 0 };\n      if (c.cur7 > 0) return { name, result: 'pass', count24h: c.d1 };\n      if (c.prev28 > 0 && !noData)\n        issue(\n          'expected_event_missing',\n          'data-quality',\n          'warning',\n          `Expected event \"${name}\" missing`,\n          `\"${name}\" was received ${c.prev28} times in the 4 weeks before, but not in the last 7 days.`,\n          null,\n          name,\n        );\n      return { name, result: 'warn', count24h: c.d1 };\n    });\n    g.events = evItems.length\n      ? {\n          result: worst(...evItems.map((e) => e.result)),\n          detail: evItems.every((e) => e.result === 'pass')\n            ? 'All expected events received in the last 7 days.'\n            : `Missing: ${evItems\n                .filter((e) => e.result !== 'pass')\n                .map((e) => e.name)\n                .join(', ')}.`,\n        }\n      : { result: 'unknown', detail: 'No expected events configured.' };\n\n    convItems = expectedConversions.map((name) => {\n      const c = counts[name] || { d1: 0, cur7: 0, prev28: 0 };\n      if (c.cur7 > 0 || c.prev28 < 4) return { name, result: 'pass', count24h: c.d1 };\n      if (!noData)\n        issue(\n          'expected_conversion_missing',\n          'data-quality',\n          'warning',\n          `Expected conversion \"${name}\" missing`,\n          `\"${name}\" was recorded ${c.prev28} times in the 4 weeks before, but not in the last 7 days.`,\n          null,\n          name,\n        );\n      return { name, result: 'warn', count24h: c.d1 };\n    });\n    if (!conversionsConfigured) {\n      g.conversions = {\n        result: 'warn',\n        detail: 'No conversions (key events) are set up in this GA4 property.',\n      };\n      issue(\n        'conversions_not_configured',\n        'data-quality',\n        'warning',\n        'No conversions set up in GA4',\n        'GA4 is collecting traffic, but no key events (e.g. form submissions or calls) are marked as conversions, so leads aren’t being measured.',\n      );\n    } else if (convC.status === 'critical' && !noData) {\n      g.conversions = {\n        result: 'fail',\n        detail: `${convC.current} conversions in the last 7 complete days vs ${convC.previous} the week before.`,\n      };\n      issue(\n        'conversion_drop',\n        'analytics',\n        'critical',\n        convC.current === 0 ? 'Conversions dropped to zero' : 'Sudden conversion drop',\n        `Conversions went from ${convC.previous} to ${convC.current} week over week. A form, call tracking or GTM trigger may have stopped working.`,\n        cmp(convC),\n      );\n    } else if (convC.status === 'warning' || convItems.some((c) => c.result !== 'pass')) {\n      g.conversions = {\n        result: 'warn',\n        detail: `${convC.current} conversions in the last 7 complete days vs ${convC.previous} the week before.`,\n      };\n      if (convC.status === 'warning' && !noData)\n        issue(\n          'conversion_drop',\n          'analytics',\n          'warning',\n          'Conversions down',\n          `Conversions went from ${convC.previous} to ${convC.current} week over week.`,\n          cmp(convC),\n        );\n    } else {\n      g.conversions = {\n        result: 'pass',\n        detail: `${convC.current} conversions in the last 7 complete days.`,\n      };\n    }\n    eventsList = evItems;\n  }\n  const ga4 = [\n    ['property_access', 'Property accessible'],\n    ['recent_data', 'Recent data received'],\n    ['events', 'Events received'],\n    ['conversions', 'Conversions received'],\n  ].map(([key, label]) => ({ key, label, ...g[key] }));\n\n  const res = (arr, k) => (arr.find((c) => c.key === k) || {}).result;\n  const sevRank = { critical: 2, warning: 1 };\n  issues.sort((a, b) => sevRank[b.severity] - sevRank[a.severity]);\n  const siteStatus = issues.some((i) => i.severity === 'critical')\n    ? 'critical'\n    : issues.length\n      ? 'warning'\n      : 'healthy';\n  // siteGroup may list several groups, e.g. \"elite,pmi\".\n  const groups = uniq(\n    String(inv.siteGroup || '')\n      .toLowerCase()\n      .split(/[\\s,;]+/)\n      .filter(Boolean),\n  );\n  const summary = {\n    id: inv.siteId,\n    name: inv.name,\n    domain: inv.domain,\n    group: groups[0] || null,\n    groups,\n    ga4PropertyId: inv.ga4PropertyId || null,\n    ga4MeasurementId: mid || null,\n    gtmContainerId: gtmId || null,\n    expectedEvents,\n    expectedConversions,\n    status: siteStatus,\n    lastChecked: nowIso,\n    checks: {\n      ga4: worst(\n        res(tracking, 'ga4_tag'),\n        res(tracking, 'measurement_id'),\n        res(tracking, 'duplicate'),\n      ),\n      gtm: worst(res(tracking, 'gtm_container')),\n      data: worst(res(ga4, 'property_access'), res(ga4, 'recent_data')),\n      events: worst(res(ga4, 'events')),\n      conversions: worst(res(ga4, 'conversions')),\n    },\n    issueCounts: {\n      warning: issues.filter((i) => i.severity === 'warning').length,\n      critical: issues.filter((i) => i.severity === 'critical').length,\n    },\n    issueCategories: uniq(issues.map((i) => i.category)),\n    hasConversionIssue: issues.some((i) => /conversion/.test(i.code)),\n    tagChecksOnly: tagOnly,\n    pageViewsByMonth:\n      !tagOnly && inv.ga4PropertyId && !ga4Err && daily\n        ? buildMonths(monthly, (prop && prop.timeZone) || 'America/Los_Angeles', now)\n        : null,\n    isSample: false,\n  };\n  const detail = {\n    ...summary,\n    tracking,\n    ga4,\n    last24h,\n    events: eventsList,\n    conversions: convItems,\n    issues,\n  };\n  const history = { siteId: inv.siteId, days, periodDays: PERIOD_DAYS, comparisons };\n  return {\n    siteId: inv.siteId,\n    name: inv.name,\n    status: siteStatus,\n    lastChecked: nowIso,\n    isSample: false,\n    summaryJson: JSON.stringify(summary),\n    detailJson: JSON.stringify(detail),\n    historyJson: JSON.stringify(history),\n  };\n}\n\n// ---- n8n glue\nconst site = $('Site').first().json;\nconst ga = $input.first().json;\nconst home = $('Fetch homepage').first().json;\nconst gtm = $('Fetch GTM container').first().json;\nreturn [{ json: analyseSite(withLiveConversions(site, ga.keyEvents), home, gtm, ga.prop, ga.daily, ga.evs, new Date(), ga.monthly) }];\n"
+      }
+    },
+    {
+      "id": "8ac23587-924f-49d4-9b40-5ab78c534a6b",
+      "name": "Property info 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "Ftmzf5WN2fa8myKI",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "f1441320-bd77-4885-ad53-5e79aa90cd48",
+      "name": "Daily report 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1160,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"90daysAgo\", \"endDate\": \"yesterday\"}], \"dimensions\": [{\"name\": \"date\"}], \"metrics\": [{\"name\": \"activeUsers\"}, {\"name\": \"sessions\"}, {\"name\": \"eventCount\"}, {\"name\": \"keyEvents\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"date\"}}], \"limit\": 200}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "Ftmzf5WN2fa8myKI",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "b40bab3e-8e84-4b8a-acb0-c7d9a8bb7a8f",
+      "name": "Events report 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1360,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"yesterday\", \"endDate\": \"yesterday\", \"name\": \"d1\"}, {\"startDate\": \"7daysAgo\", \"endDate\": \"yesterday\", \"name\": \"cur7\"}, {\"startDate\": \"35daysAgo\", \"endDate\": \"8daysAgo\", \"name\": \"prev28\"}], \"dimensions\": [{\"name\": \"eventName\"}], \"metrics\": [{\"name\": \"eventCount\"}], \"limit\": 1000}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "Ftmzf5WN2fa8myKI",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "6f62ec19-0ab8-4cb5-a5e1-3b7a167b1861",
+      "name": "Monthly report 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1560,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={\"dateRanges\": [{\"startDate\": \"{{ $now.minus({ months: 12 }).startOf('month').toFormat('yyyy-MM-dd') }}\", \"endDate\": \"today\"}], \"dimensions\": [{\"name\": \"yearMonth\"}], \"metrics\": [{\"name\": \"screenPageViews\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"yearMonth\"}}], \"limit\": 50}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "Ftmzf5WN2fa8myKI",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "78ef589d-6067-4bf0-992a-1cb3e4b0f50e",
+      "name": "Key events 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}/keyEvents?pageSize=200",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "Ftmzf5WN2fa8myKI",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "119f443c-cf12-4cbf-9998-a06890bd2e69",
+      "name": "GA4 results 1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// GA4 responses for this site (via the analytics login).\nconst g = (n) => $(n).first().json;\nreturn [{ json: { prop: g('Property info 1'), daily: g('Daily report 1'), evs: g('Events report 1'), monthly: g('Monthly report 1'), keyEvents: g('Key events 1') } }];"
+      }
+    },
+    {
+      "id": "582601f9-2641-4009-a066-60798d977b9e",
+      "name": "Property info 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        500
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "JD3lYL4FYyfJ1I0k",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "501af8db-a187-401d-80eb-ec362c58845d",
+      "name": "Daily report 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1160,
+        500
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"90daysAgo\", \"endDate\": \"yesterday\"}], \"dimensions\": [{\"name\": \"date\"}], \"metrics\": [{\"name\": \"activeUsers\"}, {\"name\": \"sessions\"}, {\"name\": \"eventCount\"}, {\"name\": \"keyEvents\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"date\"}}], \"limit\": 200}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "JD3lYL4FYyfJ1I0k",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "4b548f55-22c7-41cc-a97d-ae26c93d9514",
+      "name": "Events report 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1360,
+        500
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"yesterday\", \"endDate\": \"yesterday\", \"name\": \"d1\"}, {\"startDate\": \"7daysAgo\", \"endDate\": \"yesterday\", \"name\": \"cur7\"}, {\"startDate\": \"35daysAgo\", \"endDate\": \"8daysAgo\", \"name\": \"prev28\"}], \"dimensions\": [{\"name\": \"eventName\"}], \"metrics\": [{\"name\": \"eventCount\"}], \"limit\": 1000}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "JD3lYL4FYyfJ1I0k",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "67ca8077-a069-4897-9207-7779b3aafe65",
+      "name": "Monthly report 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1560,
+        500
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={\"dateRanges\": [{\"startDate\": \"{{ $now.minus({ months: 12 }).startOf('month').toFormat('yyyy-MM-dd') }}\", \"endDate\": \"today\"}], \"dimensions\": [{\"name\": \"yearMonth\"}], \"metrics\": [{\"name\": \"screenPageViews\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"yearMonth\"}}], \"limit\": 50}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "JD3lYL4FYyfJ1I0k",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "c51614ef-815e-4a9a-937d-b144fd7f2b89",
+      "name": "Key events 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        500
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}/keyEvents?pageSize=200",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "JD3lYL4FYyfJ1I0k",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "5e09352b-370e-448d-b588-2368a17ca08b",
+      "name": "GA4 results 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        500
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// GA4 responses for this site (via the analytics1 login).\nconst g = (n) => $(n).first().json;\nreturn [{ json: { prop: g('Property info 2'), daily: g('Daily report 2'), evs: g('Events report 2'), monthly: g('Monthly report 2'), keyEvents: g('Key events 2') } }];"
+      }
+    },
+    {
+      "id": "8f6fff05-417b-4baf-8bfe-f10884e0f525",
+      "name": "Property info 3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        700
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "FFxOo9VUOmMggsiD",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "bfd90373-793a-47de-99be-584419da3c92",
+      "name": "Daily report 3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1160,
+        700
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"90daysAgo\", \"endDate\": \"yesterday\"}], \"dimensions\": [{\"name\": \"date\"}], \"metrics\": [{\"name\": \"activeUsers\"}, {\"name\": \"sessions\"}, {\"name\": \"eventCount\"}, {\"name\": \"keyEvents\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"date\"}}], \"limit\": 200}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "FFxOo9VUOmMggsiD",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "2cad9067-ee60-486a-84af-dd5c923ac5b5",
+      "name": "Events report 3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1360,
+        700
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"yesterday\", \"endDate\": \"yesterday\", \"name\": \"d1\"}, {\"startDate\": \"7daysAgo\", \"endDate\": \"yesterday\", \"name\": \"cur7\"}, {\"startDate\": \"35daysAgo\", \"endDate\": \"8daysAgo\", \"name\": \"prev28\"}], \"dimensions\": [{\"name\": \"eventName\"}], \"metrics\": [{\"name\": \"eventCount\"}], \"limit\": 1000}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "FFxOo9VUOmMggsiD",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "e1ec2d22-1a03-4c88-ba65-5562ddd4aae7",
+      "name": "Monthly report 3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1560,
+        700
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={\"dateRanges\": [{\"startDate\": \"{{ $now.minus({ months: 12 }).startOf('month').toFormat('yyyy-MM-dd') }}\", \"endDate\": \"today\"}], \"dimensions\": [{\"name\": \"yearMonth\"}], \"metrics\": [{\"name\": \"screenPageViews\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"yearMonth\"}}], \"limit\": 50}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "FFxOo9VUOmMggsiD",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "ca1c0fdd-9b58-4105-bcf0-aa0aca112f33",
+      "name": "Key events 3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        700
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}/keyEvents?pageSize=200",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleAnalyticsOAuth2"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleAnalyticsOAuth2": {
+          "id": "FFxOo9VUOmMggsiD",
+          "name": "GA4 – <login email>"
+        }
+      }
+    },
+    {
+      "id": "558ae2fb-34cf-430a-bb05-1ac711295927",
+      "name": "GA4 results 3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        700
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// GA4 responses for this site (via the analytics2 login).\nconst g = (n) => $(n).first().json;\nreturn [{ json: { prop: g('Property info 3'), daily: g('Daily report 3'), evs: g('Events report 3'), monthly: g('Monthly report 3'), keyEvents: g('Key events 3') } }];"
+      }
+    },
+    {
+      "id": "f8293c2e-45ed-4201-b454-73092321c882",
+      "name": "Property info 4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        900
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "XdwwePcC7YSoXTYA",
+          "name": "PMW GA4 Service Account"
+        }
+      }
+    },
+    {
+      "id": "d77cc675-ff01-4456-b26c-bef6cc650da7",
+      "name": "Daily report 4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1160,
+        900
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"90daysAgo\", \"endDate\": \"yesterday\"}], \"dimensions\": [{\"name\": \"date\"}], \"metrics\": [{\"name\": \"activeUsers\"}, {\"name\": \"sessions\"}, {\"name\": \"eventCount\"}, {\"name\": \"keyEvents\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"date\"}}], \"limit\": 200}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "XdwwePcC7YSoXTYA",
+          "name": "PMW GA4 Service Account"
+        }
+      }
+    },
+    {
+      "id": "afff1b1b-7984-4dbd-83b4-a73ab2ef2463",
+      "name": "Events report 4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1360,
+        900
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"yesterday\", \"endDate\": \"yesterday\", \"name\": \"d1\"}, {\"startDate\": \"7daysAgo\", \"endDate\": \"yesterday\", \"name\": \"cur7\"}, {\"startDate\": \"35daysAgo\", \"endDate\": \"8daysAgo\", \"name\": \"prev28\"}], \"dimensions\": [{\"name\": \"eventName\"}], \"metrics\": [{\"name\": \"eventCount\"}], \"limit\": 1000}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "XdwwePcC7YSoXTYA",
+          "name": "PMW GA4 Service Account"
+        }
+      }
+    },
+    {
+      "id": "0598421a-6b43-41d7-a8dc-96a276892438",
+      "name": "Monthly report 4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1560,
+        900
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={\"dateRanges\": [{\"startDate\": \"{{ $now.minus({ months: 12 }).startOf('month').toFormat('yyyy-MM-dd') }}\", \"endDate\": \"today\"}], \"dimensions\": [{\"name\": \"yearMonth\"}], \"metrics\": [{\"name\": \"screenPageViews\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"yearMonth\"}}], \"limit\": 50}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "XdwwePcC7YSoXTYA",
+          "name": "PMW GA4 Service Account"
+        }
+      }
+    },
+    {
+      "id": "526f2da7-1430-4111-9a7c-479b48381269",
+      "name": "Key events 4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        900
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}/keyEvents?pageSize=200",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "XdwwePcC7YSoXTYA",
+          "name": "PMW GA4 Service Account"
+        }
+      }
+    },
+    {
+      "id": "a3fb53f6-4932-41cc-ae4b-b0ae701788b9",
+      "name": "GA4 results 4",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        900
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// GA4 responses for this site (via the service account login).\nconst g = (n) => $(n).first().json;\nreturn [{ json: { prop: g('Property info 4'), daily: g('Daily report 4'), evs: g('Events report 4'), monthly: g('Monthly report 4'), keyEvents: g('Key events 4') } }];"
+      }
+    },
+    {
+      "id": "cbe628bd-9529-4404-b1eb-495ca1797d01",
+      "name": "Property info 5",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        1100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "OvsqLiO6O5jnB2KR",
+          "name": "GA4 – service account 2"
+        }
+      }
+    },
+    {
+      "id": "4b863a17-3b1d-4800-ba77-4ee96b4152b0",
+      "name": "Daily report 5",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1160,
+        1100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"90daysAgo\", \"endDate\": \"yesterday\"}], \"dimensions\": [{\"name\": \"date\"}], \"metrics\": [{\"name\": \"activeUsers\"}, {\"name\": \"sessions\"}, {\"name\": \"eventCount\"}, {\"name\": \"keyEvents\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"date\"}}], \"limit\": 200}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "OvsqLiO6O5jnB2KR",
+          "name": "GA4 – service account 2"
+        }
+      }
+    },
+    {
+      "id": "cc18f395-ea9d-4e4b-a5f6-745221ad1d4e",
+      "name": "Events report 5",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1360,
+        1100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"dateRanges\": [{\"startDate\": \"yesterday\", \"endDate\": \"yesterday\", \"name\": \"d1\"}, {\"startDate\": \"7daysAgo\", \"endDate\": \"yesterday\", \"name\": \"cur7\"}, {\"startDate\": \"35daysAgo\", \"endDate\": \"8daysAgo\", \"name\": \"prev28\"}], \"dimensions\": [{\"name\": \"eventName\"}], \"metrics\": [{\"name\": \"eventCount\"}], \"limit\": 1000}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "OvsqLiO6O5jnB2KR",
+          "name": "GA4 – service account 2"
+        }
+      }
+    },
+    {
+      "id": "31a4c638-9a2a-464d-99a3-d71f33ff0f58",
+      "name": "Monthly report 5",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1560,
+        1100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={\"dateRanges\": [{\"startDate\": \"{{ $now.minus({ months: 12 }).startOf('month').toFormat('yyyy-MM-dd') }}\", \"endDate\": \"today\"}], \"dimensions\": [{\"name\": \"yearMonth\"}], \"metrics\": [{\"name\": \"screenPageViews\"}], \"orderBys\": [{\"dimension\": {\"dimensionName\": \"yearMonth\"}}], \"limit\": 50}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "OvsqLiO6O5jnB2KR",
+          "name": "GA4 – service account 2"
+        }
+      }
+    },
+    {
+      "id": "8ec0c464-3a79-4c4b-b48d-27612b0070aa",
+      "name": "Key events 5",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        1100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://analyticsadmin.googleapis.com/v1beta/properties/{{ $('Site').item.json.ga4PropertyId }}/keyEvents?pageSize=200",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "OvsqLiO6O5jnB2KR",
+          "name": "GA4 – service account 2"
+        }
+      }
+    },
+    {
+      "id": "12e7c872-7b6d-46c3-ad9d-b92e8c03e644",
+      "name": "GA4 results 5",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        1100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// GA4 responses for this site (via the service account 2 login).\nconst g = (n) => $(n).first().json;\nreturn [{ json: { prop: g('Property info 5'), daily: g('Daily report 5'), evs: g('Events report 5'), monthly: g('Monthly report 5'), keyEvents: g('Key events 5') } }];"
+      }
+    },
+    {
+      "id": "c9c39ecc-d2dd-478e-ac04-833bd81a61c9",
+      "name": "No GA4 (tag checks only)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        1300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// ga4Login 'tag-only': no PMW login can read this GA4 account, so skip GA4.\nreturn [{ json: { prop: null, daily: null, evs: null, monthly: null, keyEvents: null } }];"
+      }
+    },
+    {
+      "id": "d92809ba-30a3-4c86-bc96-46937729e7fa",
+      "name": "Read previous result",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2440,
+        400
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "MYeFzTg03hLu9UpY",
+          "cachedResultName": "pmw_health_sites"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "siteId",
+              "keyValue": "={{ $('Analyse site').first().json.siteId }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "86d7e014-0632-483b-960b-c481c1c970e6",
+      "name": "Carry forward first-seen dates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2680,
+        400
+      ],
+      "parameters": {
+        "jsCode": "/* PMW Analytics Health — saving one site's result inside the n8n\n * \"Check one site\" sub-workflow (\"Carry forward first-seen dates\" and\n * \"Return Slack summary\" Code nodes). Each site saves its own row, so the\n * daily monitor never holds every site's full result (90 days of history\n * each) in memory at once; it only gets back the small summary the Slack\n * messages need. */\n\nfunction parsePrevious(previousRow) {\n  if (!previousRow || previousRow.isSample || !previousRow.detailJson) return null;\n  try {\n    return JSON.parse(previousRow.detailJson);\n  } catch (e) {\n    return null;\n  }\n}\n\n/** The row to save: today's result, with each issue keeping the date it was first seen. */\nfunction carryForward(row, previousRow) {\n  const prev = parsePrevious(previousRow);\n  if (!prev || !row.detailJson) return row;\n  const seen = {};\n  for (const x of prev.issues || []) seen[x.id] = x.detectedAt;\n  const d = JSON.parse(row.detailJson);\n  d.issues.forEach((x) => {\n    if (seen[x.id]) x.detectedAt = seen[x.id];\n  });\n  return { ...row, detailJson: JSON.stringify(d) };\n}\n\n/** What the daily monitor gets back: enough for buildSlackMessages, nothing more.\n *  previousIssueIds is null when the site has no previous result. */\nfunction slackSummary(row, previousRow) {\n  const d = JSON.parse(row.detailJson);\n  const prev = parsePrevious(previousRow);\n  return {\n    siteId: row.siteId,\n    name: row.name,\n    status: row.status,\n    slackJson: JSON.stringify({\n      domain: d.domain,\n      group: d.group,\n      groups: d.groups,\n      tagChecksOnly: d.tagChecksOnly,\n      issues: (d.issues || []).map((x) => ({\n        id: x.id,\n        severity: x.severity,\n        title: x.title,\n        detail: x.detail,\n      })),\n    }),\n    previousIssueIds: prev ? (prev.issues || []).map((x) => x.id) : null,\n  };\n}\n\n/** Turns the summaries back into the (current, previous) rows buildSlackMessages takes. */\nfunction slackInputs(summaries) {\n  const ok = summaries.filter((s) => s && s.siteId && s.slackJson);\n  return {\n    current: ok.map((s) => ({\n      siteId: s.siteId,\n      name: s.name,\n      status: s.status,\n      detailJson: s.slackJson,\n    })),\n    previous: ok\n      .filter((s) => Array.isArray(s.previousIssueIds))\n      .map((s) => ({\n        siteId: s.siteId,\n        detailJson: JSON.stringify({ issues: s.previousIssueIds.map((id) => ({ id })) }),\n      })),\n  };\n}\n\n// ---- n8n glue\nconst row = $('Analyse site').first().json;\nconst prev = $('Read previous result').all().map(i => i.json).find(r => r.siteId === row.siteId) || null;\nreturn [{ json: carryForward(row, prev) }];"
+      }
+    },
+    {
+      "id": "378704bb-cb71-4f33-b0b1-21e580c76e5f",
+      "name": "Save result for dashboard",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2920,
+        400
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "MYeFzTg03hLu9UpY",
+          "cachedResultName": "pmw_health_sites"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "siteId",
+              "keyValue": "={{ $json.siteId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "42e676aa-b638-435b-bd66-0af907fdb507",
+      "name": "Return Slack summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3160,
+        400
+      ],
+      "parameters": {
+        "jsCode": "/* PMW Analytics Health — saving one site's result inside the n8n\n * \"Check one site\" sub-workflow (\"Carry forward first-seen dates\" and\n * \"Return Slack summary\" Code nodes). Each site saves its own row, so the\n * daily monitor never holds every site's full result (90 days of history\n * each) in memory at once; it only gets back the small summary the Slack\n * messages need. */\n\nfunction parsePrevious(previousRow) {\n  if (!previousRow || previousRow.isSample || !previousRow.detailJson) return null;\n  try {\n    return JSON.parse(previousRow.detailJson);\n  } catch (e) {\n    return null;\n  }\n}\n\n/** The row to save: today's result, with each issue keeping the date it was first seen. */\nfunction carryForward(row, previousRow) {\n  const prev = parsePrevious(previousRow);\n  if (!prev || !row.detailJson) return row;\n  const seen = {};\n  for (const x of prev.issues || []) seen[x.id] = x.detectedAt;\n  const d = JSON.parse(row.detailJson);\n  d.issues.forEach((x) => {\n    if (seen[x.id]) x.detectedAt = seen[x.id];\n  });\n  return { ...row, detailJson: JSON.stringify(d) };\n}\n\n/** What the daily monitor gets back: enough for buildSlackMessages, nothing more.\n *  previousIssueIds is null when the site has no previous result. */\nfunction slackSummary(row, previousRow) {\n  const d = JSON.parse(row.detailJson);\n  const prev = parsePrevious(previousRow);\n  return {\n    siteId: row.siteId,\n    name: row.name,\n    status: row.status,\n    slackJson: JSON.stringify({\n      domain: d.domain,\n      group: d.group,\n      groups: d.groups,\n      tagChecksOnly: d.tagChecksOnly,\n      issues: (d.issues || []).map((x) => ({\n        id: x.id,\n        severity: x.severity,\n        title: x.title,\n        detail: x.detail,\n      })),\n    }),\n    previousIssueIds: prev ? (prev.issues || []).map((x) => x.id) : null,\n  };\n}\n\n/** Turns the summaries back into the (current, previous) rows buildSlackMessages takes. */\nfunction slackInputs(summaries) {\n  const ok = summaries.filter((s) => s && s.siteId && s.slackJson);\n  return {\n    current: ok.map((s) => ({\n      siteId: s.siteId,\n      name: s.name,\n      status: s.status,\n      detailJson: s.slackJson,\n    })),\n    previous: ok\n      .filter((s) => Array.isArray(s.previousIssueIds))\n      .map((s) => ({\n        siteId: s.siteId,\n        detailJson: JSON.stringify({ issues: s.previousIssueIds.map((id) => ({ id })) }),\n      })),\n  };\n}\n\n// ---- n8n glue\nconst row = $('Carry forward first-seen dates').first().json;\nconst prev = $('Read previous result').all().map(i => i.json).find(r => r.siteId === row.siteId) || null;\nreturn [{ json: slackSummary(row, prev) }];"
+      }
+    }
+  ],
+  "connections": {
+    "Site": {
+      "main": [
+        [
+          {
+            "node": "Fetch homepage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch homepage": {
+      "main": [
+        [
+          {
+            "node": "Fetch GTM container",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch GTM container": {
+      "main": [
+        [
+          {
+            "node": "Which GA4 login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which GA4 login": {
+      "main": [
+        [
+          {
+            "node": "Property info 0",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Property info 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Property info 2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Property info 3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Property info 4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Property info 5",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No GA4 (tag checks only)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Property info 0": {
+      "main": [
+        [
+          {
+            "node": "Daily report 0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily report 0": {
+      "main": [
+        [
+          {
+            "node": "Events report 0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Events report 0": {
+      "main": [
+        [
+          {
+            "node": "Monthly report 0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monthly report 0": {
+      "main": [
+        [
+          {
+            "node": "Key events 0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Key events 0": {
+      "main": [
+        [
+          {
+            "node": "GA4 results 0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GA4 results 0": {
+      "main": [
+        [
+          {
+            "node": "Analyse site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Property info 1": {
+      "main": [
+        [
+          {
+            "node": "Daily report 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily report 1": {
+      "main": [
+        [
+          {
+            "node": "Events report 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Events report 1": {
+      "main": [
+        [
+          {
+            "node": "Monthly report 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monthly report 1": {
+      "main": [
+        [
+          {
+            "node": "Key events 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Key events 1": {
+      "main": [
+        [
+          {
+            "node": "GA4 results 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GA4 results 1": {
+      "main": [
+        [
+          {
+            "node": "Analyse site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Property info 2": {
+      "main": [
+        [
+          {
+            "node": "Daily report 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily report 2": {
+      "main": [
+        [
+          {
+            "node": "Events report 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Events report 2": {
+      "main": [
+        [
+          {
+            "node": "Monthly report 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monthly report 2": {
+      "main": [
+        [
+          {
+            "node": "Key events 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Key events 2": {
+      "main": [
+        [
+          {
+            "node": "GA4 results 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GA4 results 2": {
+      "main": [
+        [
+          {
+            "node": "Analyse site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Property info 3": {
+      "main": [
+        [
+          {
+            "node": "Daily report 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily report 3": {
+      "main": [
+        [
+          {
+            "node": "Events report 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Events report 3": {
+      "main": [
+        [
+          {
+            "node": "Monthly report 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monthly report 3": {
+      "main": [
+        [
+          {
+            "node": "Key events 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Key events 3": {
+      "main": [
+        [
+          {
+            "node": "GA4 results 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GA4 results 3": {
+      "main": [
+        [
+          {
+            "node": "Analyse site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Property info 4": {
+      "main": [
+        [
+          {
+            "node": "Daily report 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily report 4": {
+      "main": [
+        [
+          {
+            "node": "Events report 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Events report 4": {
+      "main": [
+        [
+          {
+            "node": "Monthly report 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monthly report 4": {
+      "main": [
+        [
+          {
+            "node": "Key events 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Key events 4": {
+      "main": [
+        [
+          {
+            "node": "GA4 results 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GA4 results 4": {
+      "main": [
+        [
+          {
+            "node": "Analyse site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Property info 5": {
+      "main": [
+        [
+          {
+            "node": "Daily report 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily report 5": {
+      "main": [
+        [
+          {
+            "node": "Events report 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Events report 5": {
+      "main": [
+        [
+          {
+            "node": "Monthly report 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monthly report 5": {
+      "main": [
+        [
+          {
+            "node": "Key events 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Key events 5": {
+      "main": [
+        [
+          {
+            "node": "GA4 results 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GA4 results 5": {
+      "main": [
+        [
+          {
+            "node": "Analyse site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No GA4 (tag checks only)": {
+      "main": [
+        [
+          {
+            "node": "Analyse site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyse site": {
+      "main": [
+        [
+          {
+            "node": "Read previous result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read previous result": {
+      "main": [
+        [
+          {
+            "node": "Carry forward first-seen dates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carry forward first-seen dates": {
+      "main": [
+        [
+          {
+            "node": "Save result for dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save result for dashboard": {
+      "main": [
+        [
+          {
+            "node": "Return Slack summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [
+    {
+      "id": "487a49f7-3a86-47f8-ac2e-7f574fb0e3dd",
+      "name": "Website",
+      "nodeNames": [
+        "Fetch homepage",
+        "Fetch GTM container"
+      ],
+      "description": "Homepage HTML + GTM container"
+    },
+    {
+      "id": "03b3bb21-c9ae-4f29-b7d3-ce61a25c8f62",
+      "name": "GA4 via <login email> (default)",
+      "nodeNames": [
+        "Property info 0",
+        "Daily report 0",
+        "Events report 0",
+        "Monthly report 0",
+        "Key events 0",
+        "GA4 results 0"
+      ],
+      "description": "Property, daily/events/monthly reports and key events"
+    },
+    {
+      "id": "e38c7ef4-ce3c-48a5-b7f3-bbf157f35a81",
+      "name": "GA4 via <login email>",
+      "nodeNames": [
+        "Property info 1",
+        "Daily report 1",
+        "Events report 1",
+        "Monthly report 1",
+        "Key events 1",
+        "GA4 results 1"
+      ],
+      "description": "Property, daily/events/monthly reports and key events"
+    },
+    {
+      "id": "5f40adf6-cfbc-46ee-8466-aa5934bee7c8",
+      "name": "GA4 via <login email>",
+      "nodeNames": [
+        "Property info 2",
+        "Daily report 2",
+        "Events report 2",
+        "Monthly report 2",
+        "Key events 2",
+        "GA4 results 2"
+      ],
+      "description": "Property, daily/events/monthly reports and key events"
+    },
+    {
+      "id": "010156f8-964c-4014-ac96-069433ade32c",
+      "name": "GA4 via <login email>",
+      "nodeNames": [
+        "Property info 3",
+        "Daily report 3",
+        "Events report 3",
+        "Monthly report 3",
+        "Key events 3",
+        "GA4 results 3"
+      ],
+      "description": "Property, daily/events/monthly reports and key events"
+    },
+    {
+      "id": "2d1c3d52-e19f-46a4-a6a4-a37e8421c9a6",
+      "name": "GA4 via service account",
+      "nodeNames": [
+        "Property info 4",
+        "Daily report 4",
+        "Events report 4",
+        "Monthly report 4",
+        "Key events 4",
+        "GA4 results 4"
+      ],
+      "description": "Property, daily/events/monthly reports and key events"
+    }
+  ],
+  "tags": []
+}
