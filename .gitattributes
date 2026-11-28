@@ -1,0 +1,2 @@
+# Keep LF line endings on every OS (Windows checkouts used CRLF and broke exact-match tests and Prettier).
+* text=auto eol=lf
