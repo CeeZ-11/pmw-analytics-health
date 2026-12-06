@@ -50,8 +50,10 @@ n8n instance `https://rentvine.app.n8n.cloud`, folder PMW Analytics Health.
 | Re-check all sites (no Slack), manual                     | `YK0p0J0ZWSAnMGa2`                                                               | writes `pmw_health_sites`                      |
 | Switch GA4 login, manual                                  | `Hlpvg2HKefGqsxNG`                                                               | writes `pmw_health_inventory`                  |
 | GA4 discovery, manual                                     | `S9Q3cIoMzA2NXCZY`                                                               | writes `pmw_health_inventory`                  |
+| monday Elite sync, daily 5:30 AM (reads monday only)      | `LOr9h3HUAbeuSchG`                                                               | writes `pmw_health_inventory` sync columns     |
 | Data tables                                               | `pmw_health_inventory` `s3TomuBMaI9qZvC0`, `pmw_health_sites` `MYeFzTg03hLu9UpY` |                                                |
 
+Command Center reads the inventory's sync columns (`syncFlag`, `syncNote`; plan: `docs/plan-monday-elite-sync.md`).
 Command Center's Sync and Watchdog read `pmw_health_sites` (Elite site health, "30+ hours stale" alert), so changing
 its columns affects them too.
 
@@ -68,6 +70,8 @@ its columns affects them too.
 - Nov 19, 2026: the Daily monitor ran out of memory on site 235. A sub-workflow called once per item keeps every
   output in the parent run until the loop ends, so each site now saves its own result and returns a small summary.
   Never return full site results (90 days of history) to the monitor. Detail: `docs/incidents.md`.
+- Dec 6, 2026: n8n's Code node has no `URL` class ("URL is not defined"), so code in `n8n/*.js` parses links with
+  regexes. The monday tests run the code with `URL` hidden; do the same for new n8n code.
 - `VITE_*` values are compiled into the public bundle. Never put a credential there; the access key is typed in per
   device and kept in that browser only.
 

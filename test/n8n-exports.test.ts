@@ -30,6 +30,10 @@ const SAME_CODE: Record<string, Record<string, string[]>> = {
   'daily-monitor.json': {
     'Build Slack messages': ['slack-messages.js', 'site-result.js'],
   },
+  'monday-elite-sync.json': {
+    'Follow each link': ['monday-links.js'],
+    'Compare with monday': ['monday-sync.js'],
+  },
 };
 /** Exports that must exist (the ones that run repo code). */
 const REQUIRED = ['check-one-site.json', 'daily-monitor.json'];
