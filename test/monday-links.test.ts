@@ -76,6 +76,13 @@ describe('the n8n export writes only what the plan allows', () => {
     ]);
   });
 
+  it('posts to Slack only after both write steps (n8n runs branches top to bottom)', () => {
+    const y = (name: string) =>
+      (nodes.find((x) => x.name === name) as unknown as { position: [number, number] }).position[1];
+    expect(y('Only if something is new')).toBeGreaterThan(y('Rows to update'));
+    expect(y('Only if something is new')).toBeGreaterThan(y('New clients'));
+  });
+
   it('never deletes rows or writes to monday', () => {
     for (const n of nodes) {
       expect(String(n.parameters.operation ?? ''), n.name).not.toMatch(/delete/i);

@@ -1,7 +1,7 @@
 {
   "id": "LOr9h3HUAbeuSchG",
   "name": "PMW Analytics Health — monday Elite sync",
-  "versionId": "88db7bdf-cbb7-48a3-b0f2-ced5432b3892",
+  "versionId": "ca13ec08-32ae-40e8-be00-9996a9f866fb",
   "active": true,
   "settings": {
     "executionOrder": "v1",
@@ -13,13 +13,13 @@
   "nodes": [
     {
       "parameters": {},
-      "id": "27a4943b-1b02-4410-92b3-7c53af05f8ae",
+      "id": "f89910de-2332-489c-b95a-b29cbf3914d5",
       "name": "Run now (test)",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
-        1232,
-        48
+        1920,
+        -96
       ]
     },
     {
@@ -33,13 +33,13 @@
           ]
         }
       },
-      "id": "419829d9-f874-4b4d-ba7c-f7053fa0fbfd",
+      "id": "9b394aa4-2f76-43d3-8394-c005a7345a29",
       "name": "Every day 5:30 AM",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        1232,
-        256
+        1920,
+        112
       ]
     },
     {
@@ -55,13 +55,13 @@
           "timeout": 30000
         }
       },
-      "id": "2a89baf8-ae89-4da2-8d2b-19e2120cf4b7",
+      "id": "63e9e9d4-df15-41eb-92e6-910385553b2a",
       "name": "Read monday",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1472,
-        144
+        2160,
+        0
       ],
       "credentials": {
         "httpHeaderAuth": {
@@ -74,13 +74,13 @@
       "parameters": {
         "jsCode": "/* PMW Analytics Health — monday Elite sync (\"Read monday items\" and\n * \"Follow each link\" Code nodes). Turns the monday API answer into plain\n * items and finds where each Website link really ends up, so an old domain\n * that redirects to the client's current site still matches. The comparison\n * itself is in monday-sync.js. Plan: docs/plan-monday-elite-sync.md. */\n\nconst MONDAY_BOARD_ID = 8751575558; // MAIN - Elite Client Board\nconst MONDAY_GROUPS = { live: 'new_group', cancelled: 'new_group23098' };\nconst MONDAY_LINK_COLUMN = 'link';\n\n/** The GraphQL query for the Live and Cancelled groups (read-only). */\nfunction mondayQuery() {\n  const groups = Object.values(MONDAY_GROUPS)\n    .map((g) => JSON.stringify(g))\n    .join(', ');\n  return `query { boards(ids: [${MONDAY_BOARD_ID}]) { groups(ids: [${groups}]) { id items_page(limit: 500) { cursor items { id name column_values(ids: [\"${MONDAY_LINK_COLUMN}\"]) { text value } } } } } }`;\n}\n\n/** monday API answer → {live: [...], cancelled: [...]} of {id, name, link}. Throws on an API error or a missing group. */\nfunction parseMondayItems(answer) {\n  if (!answer || answer.errors || answer.error_message)\n    throw new Error(\n      'monday API error: ' + JSON.stringify(answer && (answer.errors || answer.error_message)),\n    );\n  const board = answer.data && answer.data.boards && answer.data.boards[0];\n  if (!board) throw new Error('monday board not found');\n  const out = {};\n  for (const [key, groupId] of Object.entries(MONDAY_GROUPS)) {\n    const group = (board.groups || []).find((g) => g.id === groupId);\n    if (!group) throw new Error(`monday group ${groupId} (${key}) not found`);\n    if (group.items_page.cursor) throw new Error(`monday group ${groupId} has more than 500 items`);\n    out[key] = group.items_page.items.map((item) => {\n      const col = (item.column_values || [])[0] || {};\n      let url = null;\n      try {\n        url = col.value ? JSON.parse(col.value).url || null : null;\n      } catch (e) {\n        url = null;\n      }\n      return { id: String(item.id), name: item.name, link: url || col.text || null };\n    });\n  }\n  return out;\n}\n\n/**\n * Where a link ends up after redirects, as a bare host (\"x.com\"), or null when it does not load\n * (no answer at all: unknown domain, refused, timed out, or a redirect loop). undefined when the\n * deadline (a Date.now() value) passed before it could finish: \"not checked\", never a guess.\n * `request(url)` resolves to {statusCode, headers} without following redirects itself.\n */\nasync function finalHost(link, request, deadline = Infinity, maxHops = 6) {\n  let url = linkUrl(link);\n  if (!url) return null;\n  for (let hop = 0; hop <= maxHops; hop++) {\n    if (Date.now() > deadline) return undefined;\n    let res;\n    try {\n      res = await request(url);\n    } catch (e) {\n      return Date.now() > deadline ? undefined : null;\n    }\n    const code = Number(res && res.statusCode);\n    const location = res && res.headers && (res.headers.location || res.headers.Location);\n    if (code >= 300 && code < 400 && location) {\n      url = resolveLink(String(location), url);\n      continue;\n    }\n    // Any answer (even 403 from a bot blocker, or 500) means the domain is there; only no answer is \"does not load\".\n    if (code >= 100) return hostOf(url);\n    return null;\n  }\n  return null;\n}\n\n/** A monday link (\"URL - https://x.com/\", \"x.com\") as a full http(s) link; null when blank. */\nfunction linkUrl(link) {\n  if (!link) return null;\n  let url = String(link).trim();\n  const at = url.search(/https?:\\/\\//i);\n  if (at > 0) url = url.slice(at);\n  else url = url.replace(/^url\\s*-\\s*/i, '');\n  if (!url) return null;\n  return /^https?:\\/\\//i.test(url) ? url : 'https://' + url;\n}\n\n// No URL class below: n8n's Code node sandbox does not have one.\n\n/** \"https://www.x.com:443/a?b\" → \"x.com\"; null when it is not an http(s) link. */\nfunction hostOf(url) {\n  const m = String(url).match(/^https?:\\/\\/(?:[^@/?#]*@)?([^/?#:\\s]+)/i);\n  return m\n    ? m[1]\n        .toLowerCase()\n        .replace(/^www\\./, '')\n        .replace(/\\.$/, '')\n    : null;\n}\n\n/** A redirect's Location, made absolute against the page that sent it. */\nfunction resolveLink(location, base) {\n  const loc = location.trim();\n  if (/^https?:\\/\\//i.test(loc)) return loc;\n  const origin = (String(base).match(/^https?:\\/\\/[^/?#]+/i) || [''])[0];\n  if (loc.startsWith('//')) return (origin.match(/^https?:/i) || ['https:'])[0] + loc;\n  if (loc.startsWith('/')) return origin + loc;\n  const dir = String(base)\n    .replace(/[?#].*$/, '')\n    .replace(/[^/]*$/, '');\n  return (dir.length > origin.length ? dir : origin + '/') + loc;\n}\n\n/**\n * Adds `finalDomain` to every item. A link whose own domain is already in `known` (the inventory's domains) needs no\n * visit: it matches as it is. The rest are visited together, a few at a time, and anything still unfinished at\n * `deadline` is left undefined (\"not checked\"). n8n stops a Code node after 60 seconds, so the deadline stays under that.\n */\nasync function withFinalDomains(\n  items,\n  request,\n  { known = new Set(), deadline = Infinity, parallel = 20 } = {},\n) {\n  const out = items.map((x) => ({ ...x }));\n  const todo = [];\n  for (const x of out) {\n    const host = hostOf(linkUrl(x.link) || '');\n    if (host && known.has(host)) x.finalDomain = host;\n    else todo.push(x);\n  }\n  let next = 0;\n  async function worker() {\n    while (next < todo.length) {\n      const x = todo[next++];\n      x.finalDomain = await finalHost(x.link, request, deadline);\n    }\n  }\n  await Promise.all(Array.from({ length: Math.min(parallel, todo.length) }, worker));\n  return out;\n}\n\n// ---- n8n glue\n// n8n stops a Code node after 60 s: stop visiting links at 45 s; what is left is \"not checked\" until tomorrow.\nconst deadline = Date.now() + 45000;\nconst groups = parseMondayItems($('Read monday').first().json);\nconst known = new Set();\nfor (const i of $('Read inventory').all()) {\n  const host = hostOf(linkUrl(i.json.domain || i.json.url) || '');\n  if (host) known.add(host);\n}\nconst request = (url) => this.helpers.httpRequest({\n  url, method: 'GET', returnFullResponse: true, ignoreHttpStatusErrors: true,\n  disableFollowRedirect: true, timeout: 8000, headers: { 'User-Agent': \"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36 PMW-Analytics-Health-Monitor\" },\n});\nconst options = { known, deadline };\nconst live = await withFinalDomains(groups.live, request, options);\nconst cancelled = await withFinalDomains(groups.cancelled, request, options);\nreturn [{ json: { live, cancelled } }];\n"
       },
-      "id": "87fe2c0f-4c10-4882-9191-9ab3f079cd90",
+      "id": "f72ee039-bd04-46dc-8443-8b6c54a482fa",
       "name": "Follow each link",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1952,
-        144
+        2640,
+        0
       ]
     },
     {
@@ -94,27 +94,27 @@
         },
         "returnAll": true
       },
-      "id": "7e16800c-c608-4db3-80e0-6cf6ccaf5c51",
+      "id": "67213388-49ce-4bbe-b308-d215f318ebcb",
       "name": "Read inventory",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        1712,
-        144
+        2400,
+        0
       ],
       "alwaysOutputData": true
     },
     {
       "parameters": {
-        "jsCode": "/* PMW Analytics Health — monday Elite sync (\"Compare with monday\" Code node).\n * Compares monday's MAIN - Elite Client Board (groups Live and Cancelled)\n * with pmw_health_inventory and decides each row's sync flag. Plan and the\n * meaning of every flag: docs/plan-monday-elite-sync.md.\n *\n * No network calls here: n8n reads monday and follows each link's redirects\n * first, then passes every item with `finalDomain` (the host the link ends up\n * on; null when the link did not load; undefined when it was not checked).\n * This never deletes a row, never switches a row off and never changes a\n * row's domain: it only fills mondayItemId / syncFlag / syncNote / syncedAt\n * and proposes new inactive rows for Live clients missing from the list. */\n\nconst FLAGS = {\n  needsSetup: 'needs_setup',\n  cancelled: 'cancelled_on_monday',\n  notOnMonday: 'not_on_monday',\n  linkBroken: 'monday_link_broken',\n};\n\n/** \"URL - https://www.x.com/path\" or \"x.com\" → \"x.com\"; null when there is no host. */\nfunction normalizeDomain(text) {\n  if (!text) return null;\n  let s = String(text).trim();\n  const at = s.search(/https?:\\/\\//i);\n  if (at > 0) s = s.slice(at);\n  else s = s.replace(/^url\\s*-\\s*/i, '');\n  if (!/^https?:\\/\\//i.test(s)) s = 'https://' + s;\n  // No URL class here: n8n's Code node sandbox does not have one.\n  const m = s.match(/^https?:\\/\\/(?:[^@/?#]*@)?([^/?#:\\s]+)/i);\n  if (!m) return null;\n  const host = m[1]\n    .toLowerCase()\n    .replace(/^www\\./, '')\n    .replace(/\\.$/, '');\n  return /^[a-z0-9-]+(\\.[a-z0-9-]+)+$/.test(host) ? host : null;\n}\n\nconst NAME_FILLER = new Set(\n  'the and of property properties management mgmt pm pms llc inc co group realty real estate rental rentals home homes'.split(\n    ' ',\n  ),\n);\n\n/** Client name reduced to its distinctive words, for the broken-link lookalike only. */\nfunction nameKey(name) {\n  return String(name || '')\n    .toLowerCase()\n    .replace(/&/g, ' and ')\n    .split(/[^a-z0-9]+/)\n    .filter((w) => w && !NAME_FILLER.has(w))\n    .join(' ');\n}\n\nfunction namesLookAlike(a, b) {\n  const x = nameKey(a);\n  const y = nameKey(b);\n  if (!x || !y) return false;\n  return x === y || x.startsWith(y + ' ') || y.startsWith(x + ' ');\n}\n\nfunction isElite(row) {\n  return String(row.siteGroup || '')\n    .toLowerCase()\n    .split(',')\n    .some((g) => g.trim() === 'elite');\n}\n\nfunction rowDomain(row) {\n  return normalizeDomain(row.domain) || normalizeDomain(row.url);\n}\n\n/** A siteId for a new row, built from its domain and unique in the inventory. */\nfunction newSiteId(domain, taken) {\n  const base =\n    domain\n      .replace(/\\.[a-z]+$/, '')\n      .replace(/[^a-z0-9]+/g, '-')\n      .replace(/^-+|-+$/g, '') || 'site';\n  let id = base;\n  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;\n  taken.add(id);\n  return id;\n}\n\n/**\n * @param {{live: object[], cancelled: object[], inventory: object[], now: string}} input\n *   live / cancelled: monday items {id, name, link, finalDomain}\n *   inventory: every pmw_health_inventory row (Elite and others)\n * @returns {{updates: object[], inserts: object[], report: object[], counts: object}}\n */\nfunction syncElite({ live, cancelled, inventory, now }) {\n  const rows = inventory.map((row) => ({ row, domain: rowDomain(row), claim: null }));\n  const byItem = new Map();\n  const byDomain = new Map();\n  for (const r of rows) {\n    if (r.row.mondayItemId) byItem.set(String(r.row.mondayItemId), r);\n    if (r.domain && !byDomain.has(r.domain)) byDomain.set(r.domain, r);\n  }\n  const report = [];\n  const inserts = [];\n  const taken = new Set(inventory.map((row) => String(row.siteId)));\n\n  /** Finds an unclaimed row for a monday item: by item ID, then domain, then domain after redirects. */\n  function find(item) {\n    const raw = normalizeDomain(item.link);\n    const final = item.finalDomain ? normalizeDomain(item.finalDomain) : item.finalDomain;\n    const tries = [\n      ['id', byItem.get(String(item.id))],\n      ['domain', raw && byDomain.get(raw)],\n      ['redirect', final && byDomain.get(final)],\n    ];\n    for (const [how, r] of tries) if (r && !r.claim) return { r, how, raw, final };\n    return { r: null, how: null, raw, final };\n  }\n\n  for (const item of live) {\n    const { r, how, raw, final } = find(item);\n    if (r) {\n      const notes = [];\n      if (how === 'redirect') notes.push(`monday link ${raw} redirects here`);\n      if (how === 'id' && raw && raw !== r.domain && final !== r.domain)\n        notes.push(`monday link points to ${final || raw}`);\n      if (final === null) notes.push('monday link did not load');\n      if (!isElite(r.row)) notes.push('on Live but not in the elite group');\n      const stillNew = r.row.active === false && r.row.syncFlag === FLAGS.needsSetup;\n      r.claim = { itemId: item.id, flag: stillNew ? FLAGS.needsSetup : '', note: notes.join('; ') };\n      report.push({\n        kind: how === 'redirect' ? 'matched_after_redirect' : 'matched',\n        name: item.name,\n      });\n      continue;\n    }\n    if (!raw) {\n      report.push({ kind: 'no_link_on_monday', name: item.name });\n      continue;\n    }\n    if (final === undefined) {\n      // The link was not visited in time: never add a client on a guess. Tomorrow's run tries again.\n      report.push({ kind: 'link_not_checked', name: item.name });\n      continue;\n    }\n    if (final === null) {\n      const look = rows.find(\n        (x) => !x.claim && isElite(x.row) && namesLookAlike(x.row.name, item.name),\n      );\n      if (look) {\n        look.claim = {\n          itemId: null,\n          flag: FLAGS.linkBroken,\n          note: `monday item \"${item.name}\" links to ${raw}, which does not load`,\n        };\n        report.push({ kind: 'link_broken', name: item.name });\n      } else report.push({ kind: 'link_broken_no_site', name: item.name });\n      continue;\n    }\n    const domain = final || raw;\n    if (byDomain.has(domain) || inserts.some((x) => x.domain === domain)) {\n      report.push({ kind: 'duplicate_on_monday', name: item.name });\n      continue;\n    }\n    inserts.push({\n      siteId: newSiteId(domain, taken),\n      name: item.name,\n      domain,\n      url: `https://${domain}/`,\n      siteGroup: 'elite',\n      active: false,\n      mondayItemId: String(item.id),\n      syncFlag: FLAGS.needsSetup,\n      syncNote: final && final !== raw ? `monday link ${raw} redirects to ${final}` : '',\n      syncedAt: now,\n    });\n    report.push({ kind: 'needs_setup', name: item.name });\n  }\n\n  for (const item of cancelled) {\n    const { r } = find(item);\n    // Only Elite rows: a PMI or PMW site whose Elite service was cancelled is still checked for its own group.\n    if (!r || !isElite(r.row)) continue;\n    r.claim = {\n      itemId: item.id,\n      flag: FLAGS.cancelled,\n      note: 'client is in the Cancelled group on monday',\n    };\n    report.push({ kind: 'cancelled_on_monday', name: r.row.name });\n  }\n\n  const updates = [];\n  for (const r of rows) {\n    if (!r.claim && !isElite(r.row)) continue;\n    const c = r.claim || {\n      itemId: null,\n      flag: FLAGS.notOnMonday,\n      note: 'not in Live or Cancelled on monday',\n    };\n    if (!r.claim) report.push({ kind: 'not_on_monday', name: r.row.name });\n    updates.push({\n      siteId: r.row.siteId,\n      mondayItemId: c.itemId != null ? String(c.itemId) : r.row.mondayItemId || '',\n      syncFlag: c.flag,\n      syncNote: c.note,\n      syncedAt: now,\n    });\n  }\n\n  const counts = {};\n  for (const x of report) counts[x.kind] = (counts[x.kind] || 0) + 1;\n  return { updates, inserts, report, counts };\n}\n\n// ---- n8n glue\n// Live: \"Save sync flags\" updates each Elite row's four sync columns; \"Add new client\" adds new Live clients switched\n// off. Nothing is ever deleted, switched off, or changed outside those columns.\nconst { live, cancelled } = $('Follow each link').first().json;\nconst inventory = $('Read inventory').all().map((i) => i.json);\nconst r = syncElite({ live, cancelled, inventory, now: new Date().toISOString() });\nreturn [{ json: { counts: r.counts, report: r.report, updates: r.updates, inserts: r.inserts } }];\n"
+        "jsCode": "/* PMW Analytics Health — monday Elite sync (\"Compare with monday\" Code node).\n * Compares monday's MAIN - Elite Client Board (groups Live and Cancelled)\n * with pmw_health_inventory and decides each row's sync flag. Plan and the\n * meaning of every flag: docs/plan-monday-elite-sync.md.\n *\n * No network calls here: n8n reads monday and follows each link's redirects\n * first, then passes every item with `finalDomain` (the host the link ends up\n * on; null when the link did not load; undefined when it was not checked).\n * This never deletes a row, never switches a row off and never changes a\n * row's domain: it only fills mondayItemId / syncFlag / syncNote / syncedAt\n * and proposes new inactive rows for Live clients missing from the list. */\n\nconst FLAGS = {\n  needsSetup: 'needs_setup',\n  cancelled: 'cancelled_on_monday',\n  notOnMonday: 'not_on_monday',\n  linkBroken: 'monday_link_broken',\n};\n\n/** \"URL - https://www.x.com/path\" or \"x.com\" → \"x.com\"; null when there is no host. */\nfunction normalizeDomain(text) {\n  if (!text) return null;\n  let s = String(text).trim();\n  const at = s.search(/https?:\\/\\//i);\n  if (at > 0) s = s.slice(at);\n  else s = s.replace(/^url\\s*-\\s*/i, '');\n  if (!/^https?:\\/\\//i.test(s)) s = 'https://' + s;\n  // No URL class here: n8n's Code node sandbox does not have one.\n  const m = s.match(/^https?:\\/\\/(?:[^@/?#]*@)?([^/?#:\\s]+)/i);\n  if (!m) return null;\n  const host = m[1]\n    .toLowerCase()\n    .replace(/^www\\./, '')\n    .replace(/\\.$/, '');\n  return /^[a-z0-9-]+(\\.[a-z0-9-]+)+$/.test(host) ? host : null;\n}\n\nconst NAME_FILLER = new Set(\n  'the and of property properties management mgmt pm pms llc inc co group realty real estate rental rentals home homes'.split(\n    ' ',\n  ),\n);\n\n/** Client name reduced to its distinctive words, for the broken-link lookalike only. */\nfunction nameKey(name) {\n  return String(name || '')\n    .toLowerCase()\n    .replace(/&/g, ' and ')\n    .split(/[^a-z0-9]+/)\n    .filter((w) => w && !NAME_FILLER.has(w))\n    .join(' ');\n}\n\nfunction namesLookAlike(a, b) {\n  const x = nameKey(a);\n  const y = nameKey(b);\n  if (!x || !y) return false;\n  return x === y || x.startsWith(y + ' ') || y.startsWith(x + ' ');\n}\n\nfunction isElite(row) {\n  return String(row.siteGroup || '')\n    .toLowerCase()\n    .split(',')\n    .some((g) => g.trim() === 'elite');\n}\n\nfunction rowDomain(row) {\n  return normalizeDomain(row.domain) || normalizeDomain(row.url);\n}\n\n/** A siteId for a new row, built from its domain and unique in the inventory. */\nfunction newSiteId(domain, taken) {\n  const base =\n    domain\n      .replace(/\\.[a-z]+$/, '')\n      .replace(/[^a-z0-9]+/g, '-')\n      .replace(/^-+|-+$/g, '') || 'site';\n  let id = base;\n  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;\n  taken.add(id);\n  return id;\n}\n\n/**\n * @param {{live: object[], cancelled: object[], inventory: object[], now: string}} input\n *   live / cancelled: monday items {id, name, link, finalDomain}\n *   inventory: every pmw_health_inventory row (Elite and others)\n * @returns {{updates: object[], inserts: object[], report: object[], counts: object}}\n */\nfunction syncElite({ live, cancelled, inventory, now }) {\n  const rows = inventory.map((row) => ({ row, domain: rowDomain(row), claim: null }));\n  const byItem = new Map();\n  const byDomain = new Map();\n  for (const r of rows) {\n    if (r.row.mondayItemId) byItem.set(String(r.row.mondayItemId), r);\n    if (r.domain && !byDomain.has(r.domain)) byDomain.set(r.domain, r);\n  }\n  const report = [];\n  const inserts = [];\n  const newFlags = [];\n  const taken = new Set(inventory.map((row) => String(row.siteId)));\n\n  /** Finds an unclaimed row for a monday item: by item ID, then domain, then domain after redirects. */\n  function find(item) {\n    const raw = normalizeDomain(item.link);\n    const final = item.finalDomain ? normalizeDomain(item.finalDomain) : item.finalDomain;\n    const tries = [\n      ['id', byItem.get(String(item.id))],\n      ['domain', raw && byDomain.get(raw)],\n      ['redirect', final && byDomain.get(final)],\n    ];\n    for (const [how, r] of tries) if (r && !r.claim) return { r, how, raw, final };\n    return { r: null, how: null, raw, final };\n  }\n\n  for (const item of live) {\n    const { r, how, raw, final } = find(item);\n    if (r) {\n      const notes = [];\n      if (how === 'redirect') notes.push(`monday link ${raw} redirects here`);\n      if (how === 'id' && raw && raw !== r.domain && final !== r.domain)\n        notes.push(`monday link points to ${final || raw}`);\n      if (final === null) notes.push('monday link did not load');\n      if (!isElite(r.row)) notes.push('on Live but not in the elite group');\n      const stillNew = r.row.active === false && r.row.syncFlag === FLAGS.needsSetup;\n      r.claim = { itemId: item.id, flag: stillNew ? FLAGS.needsSetup : '', note: notes.join('; ') };\n      report.push({\n        kind: how === 'redirect' ? 'matched_after_redirect' : 'matched',\n        name: item.name,\n      });\n      continue;\n    }\n    if (!raw) {\n      report.push({ kind: 'no_link_on_monday', name: item.name });\n      continue;\n    }\n    if (final === undefined) {\n      // The link was not visited in time: never add a client on a guess. Tomorrow's run tries again.\n      report.push({ kind: 'link_not_checked', name: item.name });\n      continue;\n    }\n    if (final === null) {\n      const look = rows.find(\n        (x) => !x.claim && isElite(x.row) && namesLookAlike(x.row.name, item.name),\n      );\n      if (look) {\n        look.claim = {\n          itemId: null,\n          flag: FLAGS.linkBroken,\n          note: `monday item \"${item.name}\" links to ${raw}, which does not load`,\n        };\n        report.push({ kind: 'link_broken', name: item.name });\n      } else report.push({ kind: 'link_broken_no_site', name: item.name });\n      continue;\n    }\n    const domain = final || raw;\n    if (byDomain.has(domain) || inserts.some((x) => x.domain === domain)) {\n      report.push({ kind: 'duplicate_on_monday', name: item.name });\n      continue;\n    }\n    inserts.push({\n      siteId: newSiteId(domain, taken),\n      name: item.name,\n      domain,\n      url: `https://${domain}/`,\n      siteGroup: 'elite',\n      active: false,\n      mondayItemId: String(item.id),\n      syncFlag: FLAGS.needsSetup,\n      syncNote: final && final !== raw ? `monday link ${raw} redirects to ${final}` : '',\n      syncedAt: now,\n    });\n    report.push({ kind: 'needs_setup', name: item.name });\n  }\n\n  for (const item of cancelled) {\n    const { r } = find(item);\n    // Only Elite rows: a PMI or PMW site whose Elite service was cancelled is still checked for its own group.\n    if (!r || !isElite(r.row)) continue;\n    r.claim = {\n      itemId: item.id,\n      flag: FLAGS.cancelled,\n      note: 'client is in the Cancelled group on monday',\n    };\n    report.push({ kind: 'cancelled_on_monday', name: r.row.name });\n  }\n\n  const updates = [];\n  for (const r of rows) {\n    if (!r.claim && !isElite(r.row)) continue;\n    const c = r.claim || {\n      itemId: null,\n      flag: FLAGS.notOnMonday,\n      note: 'not in Live or Cancelled on monday',\n    };\n    if (!r.claim) report.push({ kind: 'not_on_monday', name: r.row.name });\n    updates.push({\n      siteId: r.row.siteId,\n      mondayItemId: c.itemId != null ? String(c.itemId) : r.row.mondayItemId || '',\n      syncFlag: c.flag,\n      syncNote: c.note,\n      syncedAt: now,\n    });\n    // New since the last run: only these go to Slack (open flags are shown by Command Center, not reposted daily).\n    if (c.flag && c.flag !== (r.row.syncFlag || ''))\n      newFlags.push({ flag: c.flag, name: r.row.name, domain: r.domain, note: c.note });\n  }\n  for (const x of inserts)\n    newFlags.push({ flag: x.syncFlag, name: x.name, domain: x.domain, note: x.syncNote });\n\n  const counts = {};\n  for (const x of report) counts[x.kind] = (counts[x.kind] || 0) + 1;\n  return { updates, inserts, report, counts, newFlags };\n}\n\nconst SLACK_HEADINGS = [\n  [FLAGS.needsSetup, 'New on monday, added switched off (needs setup)'],\n  [FLAGS.cancelled, 'Cancelled on monday, still being checked'],\n  [FLAGS.notOnMonday, 'No longer on monday Live or Cancelled'],\n  [FLAGS.linkBroken, \"monday's website link does not load\"],\n];\nconst SLACK_MAX_LISTED = 15;\n\n/** The Slack post for flags that are new since the last run, or null on a quiet day (nothing is posted). */\nfunction syncSlackText(newFlags) {\n  if (!newFlags || !newFlags.length) return null;\n  const lines = [\n    `:clipboard: *Elite list, monday sync:* ${newFlags.length} new ${newFlags.length === 1 ? 'change' : 'changes'} to look at`,\n  ];\n  for (const [flag, heading] of SLACK_HEADINGS) {\n    const list = newFlags.filter((x) => x.flag === flag);\n    if (!list.length) continue;\n    lines.push(`*${heading}:*`);\n    for (const x of list.slice(0, SLACK_MAX_LISTED))\n      lines.push(\n        `• ${x.name}${x.domain ? ` (${x.domain})` : ''}${flag === FLAGS.linkBroken && x.note ? `: ${x.note}` : ''}`,\n      );\n    if (list.length > SLACK_MAX_LISTED) lines.push(`• …and ${list.length - SLACK_MAX_LISTED} more`);\n  }\n  lines.push('Nothing was deleted or switched off. Command Center lists every open flag.');\n  return lines.join('\\n');\n}\n\n// ---- n8n glue\n// Live: \"Save sync flags\" updates each Elite row's four sync columns; \"Add new client\" adds new Live clients switched\n// off. Nothing is ever deleted, switched off, or changed outside those columns. Slack gets only what is new since the\n// last run (slackText is null on a quiet day).\nconst { live, cancelled } = $('Follow each link').first().json;\nconst inventory = $('Read inventory').all().map((i) => i.json);\nconst r = syncElite({ live, cancelled, inventory, now: new Date().toISOString() });\nconst slackText = syncSlackText(r.newFlags);\nreturn [{ json: { counts: r.counts, report: r.report, updates: r.updates, inserts: r.inserts, newFlags: r.newFlags, slackText } }];\n"
       },
-      "id": "82c666ef-2e3a-4829-820a-efba4cf89c86",
+      "id": "7c58fc5c-0f74-4de1-b03b-e636c7bee87b",
       "name": "Compare with monday",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2192,
-        144
+        2880,
+        0
       ]
     },
     {
@@ -122,13 +122,13 @@
         "fieldToSplitOut": "updates",
         "options": {}
       },
-      "id": "8c86e6ae-9708-4134-8ddd-07eccfd7d0dc",
+      "id": "d74b6a3e-d458-4c5d-bc77-9314a202cb96",
       "name": "Rows to update",
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
       "position": [
-        2432,
-        48
+        3120,
+        -96
       ]
     },
     {
@@ -199,13 +199,13 @@
         },
         "options": {}
       },
-      "id": "18f97426-75d7-4a12-ae32-f888135013b3",
+      "id": "2c096eb7-9bac-4c2d-aef0-0bc1db009e37",
       "name": "Save sync flags",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        2672,
-        48
+        3360,
+        -96
       ]
     },
     {
@@ -213,13 +213,13 @@
         "fieldToSplitOut": "inserts",
         "options": {}
       },
-      "id": "ae38b591-0c74-4e58-ab21-1d61e6d50cca",
+      "id": "6fbba557-bb72-4e42-95d2-fd1090a4c708",
       "name": "New clients",
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
       "position": [
-        2432,
-        256
+        3120,
+        112
       ]
     },
     {
@@ -340,14 +340,100 @@
         },
         "options": {}
       },
-      "id": "97f47281-292e-4ec0-b2b6-f1a255cad674",
+      "id": "dc5bb45d-85c7-4658-aa02-c42cde83099e",
       "name": "Add new client",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        2672,
-        256
+        3360,
+        112
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Runs after both write steps. Nothing new since the last run: no item, so nothing is posted.\nconst text = $('Compare with monday').first().json.slackText;\nreturn text ? [{ json: { text } }] : [];\n"
+      },
+      "id": "2557212d-d7f7-45ef-a513-ed9d23e37c57",
+      "name": "Only if something is new",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "pmw-analytics-health",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "mrkdwn": true,
+          "unfurl_links": false
+        }
+      },
+      "id": "e7a40df5-95ed-4b0f-846a-ab7a0d171e49",
+      "name": "Post to #pmw-analytics-health",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        3360,
+        320
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "cIqigAuZOR98nCc5",
+          "name": "Slack – PMW Analytics Health bot"
+        }
+      },
+      "webhookId": "b323da51-16f6-4a81-a439-3b59d8787cb0"
+    },
+    {
+      "parameters": {},
+      "id": "4a8ada57-9fe6-4786-a0be-d290a3725628",
+      "name": "If this run fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "pmw-analytics-health",
+          "mode": "name"
+        },
+        "text": "=:warning: *PMW Analytics Health — the monday Elite sync failed.* The Elite list was not checked against monday today; it stays as it was yesterday.\nError: {{ $json.execution.error.message }}\n<{{ $json.execution.url }}|Open the failed run in n8n>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "mrkdwn": true,
+          "unfurl_links": false
+        }
+      },
+      "id": "c1036a0c-a760-4f78-af56-7ea240ca1f15",
+      "name": "Alert: sync failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        2160,
+        320
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "cIqigAuZOR98nCc5",
+          "name": "Slack – PMW Analytics Health bot"
+        }
+      },
+      "webhookId": "8f2595e3-61f5-4eba-96a4-1837fff8f5f0"
     }
   ],
   "connections": {
@@ -418,6 +504,11 @@
             "node": "New clients",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Only if something is new",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -438,6 +529,28 @@
         [
           {
             "node": "Add new client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only if something is new": {
+      "main": [
+        [
+          {
+            "node": "Post to #pmw-analytics-health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If this run fails": {
+      "main": [
+        [
+          {
+            "node": "Alert: sync failed",
             "type": "main",
             "index": 0
           }

@@ -98,6 +98,7 @@ function syncElite({ live, cancelled, inventory, now }) {
   }
   const report = [];
   const inserts = [];
+  const newFlags = [];
   const taken = new Set(inventory.map((row) => String(row.siteId)));
 
   /** Finds an unclaimed row for a monday item: by item ID, then domain, then domain after redirects. */
@@ -201,12 +202,46 @@ function syncElite({ live, cancelled, inventory, now }) {
       syncNote: c.note,
       syncedAt: now,
     });
+    // New since the last run: only these go to Slack (open flags are shown by Command Center, not reposted daily).
+    if (c.flag && c.flag !== (r.row.syncFlag || ''))
+      newFlags.push({ flag: c.flag, name: r.row.name, domain: r.domain, note: c.note });
   }
+  for (const x of inserts)
+    newFlags.push({ flag: x.syncFlag, name: x.name, domain: x.domain, note: x.syncNote });
 
   const counts = {};
   for (const x of report) counts[x.kind] = (counts[x.kind] || 0) + 1;
-  return { updates, inserts, report, counts };
+  return { updates, inserts, report, counts, newFlags };
+}
+
+const SLACK_HEADINGS = [
+  [FLAGS.needsSetup, 'New on monday, added switched off (needs setup)'],
+  [FLAGS.cancelled, 'Cancelled on monday, still being checked'],
+  [FLAGS.notOnMonday, 'No longer on monday Live or Cancelled'],
+  [FLAGS.linkBroken, "monday's website link does not load"],
+];
+const SLACK_MAX_LISTED = 15;
+
+/** The Slack post for flags that are new since the last run, or null on a quiet day (nothing is posted). */
+function syncSlackText(newFlags) {
+  if (!newFlags || !newFlags.length) return null;
+  const lines = [
+    `:clipboard: *Elite list, monday sync:* ${newFlags.length} new ${newFlags.length === 1 ? 'change' : 'changes'} to look at`,
+  ];
+  for (const [flag, heading] of SLACK_HEADINGS) {
+    const list = newFlags.filter((x) => x.flag === flag);
+    if (!list.length) continue;
+    lines.push(`*${heading}:*`);
+    for (const x of list.slice(0, SLACK_MAX_LISTED))
+      lines.push(
+        `• ${x.name}${x.domain ? ` (${x.domain})` : ''}${flag === FLAGS.linkBroken && x.note ? `: ${x.note}` : ''}`,
+      );
+    if (list.length > SLACK_MAX_LISTED) lines.push(`• …and ${list.length - SLACK_MAX_LISTED} more`);
+  }
+  lines.push('Nothing was deleted or switched off. Command Center lists every open flag.');
+  return lines.join('\n');
 }
 
 // ---- n8n glue (below this line is replaced in the Code node) ----
-if (typeof module !== 'undefined') module.exports = { normalizeDomain, nameKey, syncElite, FLAGS };
+if (typeof module !== 'undefined')
+  module.exports = { normalizeDomain, nameKey, syncElite, syncSlackText, FLAGS };

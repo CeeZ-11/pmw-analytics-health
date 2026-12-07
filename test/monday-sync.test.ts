@@ -15,14 +15,16 @@ type Result = {
   inserts: Row[];
   report: { kind: string; name: string }[];
   counts: Record<string, number>;
+  newFlags: { flag: string; name: string; domain: string | null; note: string }[];
 };
-const { normalizeDomain, syncElite } = new Function(
+const { normalizeDomain, syncElite, syncSlackText } = new Function(
   // n8n's Code node has no URL class: run the code without one, as n8n does.
   'URL',
-  `${src}\nreturn { normalizeDomain, syncElite };`,
+  `${src}\nreturn { normalizeDomain, syncElite, syncSlackText };`,
 )(undefined) as {
   normalizeDomain: (s: unknown) => string | null;
   syncElite: (i: { live: Item[]; cancelled: Item[]; inventory: Row[]; now: string }) => Result;
+  syncSlackText: (f: Result['newFlags']) => string | null;
 };
 
 const NOW = '2026-12-07T13:30:00Z';
@@ -234,5 +236,70 @@ describe('syncElite', () => {
       now: NOW,
     });
     expect(r.inserts[0]?.siteId).toBe('x-2');
+  });
+});
+
+describe('Slack: only what is new since the last run', () => {
+  const live = (id: string, d: string): Item => ({ id, name: d, link: d, finalDomain: d });
+
+  it('posts nothing on a quiet day', () => {
+    const r = syncElite({
+      live: [live('1', 'a.example')],
+      cancelled: [],
+      inventory: [inv('a', 'a.example', { syncFlag: '' })],
+      now: NOW,
+    });
+    expect(r.newFlags).toEqual([]);
+    expect(syncSlackText(r.newFlags)).toBeNull();
+  });
+
+  it('does not repost flags that were already set', () => {
+    const r = syncElite({
+      live: [live('7', 'n.example')],
+      cancelled: [live('9', 'gone.example')],
+      inventory: [
+        inv('n', 'n.example', { active: false, syncFlag: 'needs_setup', mondayItemId: '7' }),
+        inv('gone', 'gone.example', { syncFlag: 'cancelled_on_monday' }),
+        inv('lost', 'lost.example', { syncFlag: 'not_on_monday' }),
+      ],
+      now: NOW,
+    });
+    expect(r.newFlags).toEqual([]);
+  });
+
+  it('lists new clients and newly flagged sites under plain headings', () => {
+    const r = syncElite({
+      live: [live('1', 'fresh.example')],
+      cancelled: [live('2', 'gone.example')],
+      inventory: [inv('gone', 'gone.example', { syncFlag: '' }), inv('lost', 'lost.example')],
+      now: NOW,
+    });
+    expect(r.newFlags.map((x) => x.flag).sort()).toEqual(
+      ['cancelled_on_monday', 'needs_setup', 'not_on_monday'].sort(),
+    );
+    const text = syncSlackText(r.newFlags) ?? '';
+    expect(text).toContain('3 new changes');
+    expect(text).toContain(
+      '*New on monday, added switched off (needs setup):*\n• fresh.example (fresh.example)',
+    );
+    expect(text).toContain(
+      '*Cancelled on monday, still being checked:*\n• gone Property Management (gone.example)',
+    );
+    expect(text).toContain(
+      '*No longer on monday Live or Cancelled:*\n• lost Property Management (lost.example)',
+    );
+    expect(text).toContain('Nothing was deleted or switched off.');
+  });
+
+  it('caps a long list', () => {
+    const flags = Array.from({ length: 20 }, (_, i) => ({
+      flag: 'needs_setup',
+      name: `N${i}`,
+      domain: `n${i}.example`,
+      note: '',
+    }));
+    const text = syncSlackText(flags) ?? '';
+    expect(text.match(/^• N/gm)).toHaveLength(15);
+    expect(text).toContain('…and 5 more');
   });
 });

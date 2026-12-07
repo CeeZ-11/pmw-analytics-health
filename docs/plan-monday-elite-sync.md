@@ -2,7 +2,7 @@
 
 Status: **live since 2026-12-06.** Workflow `LOr9h3HUAbeuSchG` runs daily at 5:30 AM Pacific. Approved by Seamor on
 2026-12-06: flag cancelled clients only, add new clients as inactive rows, read monday with the existing "monday API
-token" credential. Still open: question 3 (Slack).
+token" credential. Slack (question 3) decided 2026-12-07: see "Slack" below.
 
 - Dry run (n8n run 41387, 14 s, nothing written): 51 matched, 4 matched after redirect (including one client whose monday
   link now redirects), 5 needs setup, 5 cancelled on monday, 0 not on monday.
@@ -100,10 +100,19 @@ unpublished, and clicks **Run now (test)**. The "Compare with monday" output sho
 Then, on Seamor's yes: add the columns, add the write nodes, publish, and tell the command-center session the columns
 exist.
 
+## Slack
+
+- One message in #pmw-analytics-health, from the PMW Analytics Health bot, **only when something is new since the
+  last run**: a new client (needs setup), a client newly in Cancelled, a site newly missing from monday, or a monday
+  link that newly stopped loading. Quiet days post nothing; flags that stay open are not reposted (Command Center
+  shows them every day). Text: `syncSlackText` in `n8n/monday-sync.js`.
+- The post goes out after both write steps, so it never announces a change that was not saved.
+- If the sync itself fails, "Alert: sync failed" posts the error and a link to the run, like the daily monitor does.
+  Without it a broken sync would leave the Elite list quietly out of date.
+
 ## Questions for Seamor
 
 1. **monday access for n8n.** Answered: use the existing n8n credential "monday API token".
 2. **Cancelled clients.** Flag only (this plan), or also switch them to inactive after you confirm each one?
-3. **Slack.** Post a short line in #pmw-analytics-health only when something new is flagged, or stay silent and let
-   Command Center show it?
+3. **Slack.** Decided 2026-12-07 (Seamor left it to Claude): post only what is new, see "Slack" below.
 4. **New clients.** Add them as inactive rows (this plan), or only list them in the report and add them by hand?
