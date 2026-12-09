@@ -36,6 +36,8 @@ daily at 6:00 AM Pacific.
 - `npm run dev`: local dashboard on sample data (`VITE_DATA_SOURCE=mock`, the default)
 - `npm run check`: typecheck + tests + format check (the deploy runs it too)
 - `npm run n8n:export -- <file.json>...`: clean n8n exports into `n8n/workflows/`
+- `npm run build:demo`: public portfolio demo in `dist-demo/` (sample data only, restyled, no n8n code; for
+  Website-Portfolio). Demo-only code sits behind `__DEMO__`; `test/demo-build.test.ts` searches the build for leaks.
 - Deploy: push to `main`; `.github/workflows/deploy.yml` runs `check`, builds and publishes to Pages.
 
 ## Outside systems

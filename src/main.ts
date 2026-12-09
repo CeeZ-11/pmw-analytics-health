@@ -10,6 +10,8 @@ import { renderPageViews } from './views/pageViews';
 import { renderAllSites } from './views/allSites';
 import { notFound } from './components/ui';
 import { setAccessKey } from './services/accessKey';
+import { renderAbout } from './demo/about';
+import { pageTitle } from './brand';
 
 /** Each render gets a token; a slow response for a page the user already
  *  left is dropped instead of overwriting the page they're on now. */
@@ -37,8 +39,9 @@ function renderChrome(route: Route) {
   });
   const pill = $('#source-pill');
   if (pill && !pill.innerHTML) {
-    pill.innerHTML =
-      analyticsHealth.source === 'mock'
+    pill.innerHTML = __DEMO__
+      ? '<span class="pill demo-badge" title="A portfolio demo: every site, ID and number is made up">Demo · sample data</span>'
+      : analyticsHealth.source === 'mock'
         ? '<span class="pill warn" title="Bundled sample data — not real monitoring results">Sample data</span>'
         : '<span class="pill good" title="Results from the n8n monitoring automation">Live · n8n</span>';
   }
@@ -53,17 +56,26 @@ async function route() {
   const ctx = { main, isCurrent: () => token === navToken };
   switch (r.name) {
     case 'dashboard':
-      document.title = 'PMW Analytics Health';
+      document.title = pageTitle();
       return renderDashboard(ctx, r.params);
     case 'site':
       return renderSiteDetail(ctx, r.id, r.params);
     case 'page-views':
-      document.title = 'Monthly page views · PMW Analytics Health';
+      document.title = pageTitle('Monthly page views');
       return renderPageViews(ctx, r.params);
     case 'all-sites':
+      // The demo has no "every GA4 property" inventory: show the monitored sites' page views instead.
+      if (__DEMO__) {
+        document.title = pageTitle('Monthly page views');
+        return renderPageViews(ctx, r.params);
+      }
       document.title = 'All PMW sites · PMW Analytics Health';
       return renderAllSites(ctx);
     case 'integration':
+      if (__DEMO__) {
+        document.title = pageTitle('About this demo');
+        return renderAbout(ctx);
+      }
       document.title = 'Data source · PMW Analytics Health';
       return renderIntegration(ctx);
     default:
@@ -71,16 +83,17 @@ async function route() {
   }
 }
 
-// The access-key form (components/ui.ts accessForm) can appear on any page.
-document.addEventListener('submit', (e) => {
-  const form = e.target as HTMLFormElement;
-  if (form.id !== 'access-form') return;
-  e.preventDefault();
-  const value = ($<HTMLInputElement>('#access-key', form)?.value || '').trim();
-  if (!value) return;
-  setAccessKey(value);
-  location.reload();
-});
+// The access-key form (components/ui.ts accessForm) can appear on any page. Not in the demo: it has no API.
+if (!__DEMO__)
+  document.addEventListener('submit', (e) => {
+    const form = e.target as HTMLFormElement;
+    if (form.id !== 'access-form') return;
+    e.preventDefault();
+    const value = ($<HTMLInputElement>('#access-key', form)?.value || '').trim();
+    if (!value) return;
+    setAccessKey(value);
+    location.reload();
+  });
 
 let lastPath = '';
 window.addEventListener('hashchange', () => {

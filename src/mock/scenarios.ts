@@ -149,7 +149,7 @@ export const SCENARIOS: Record<Scenario, ScenarioSpec> = {
     tracking: {
       measurement_id: {
         result: 'warn',
-        detail: 'Found G-7Q2LMX91KD on 3 of 12 crawled pages instead of the expected ID.',
+        detail: 'Found G-SAMPLE0WRONG on 3 of 12 crawled pages instead of the expected ID.',
       },
     },
     issues: [

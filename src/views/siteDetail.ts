@@ -18,6 +18,7 @@ import { href, replaceHash } from '../lib/router';
 import { CHECK_META, checkIcon, severityPill, STATUS_META, statusBadge } from '../lib/status';
 import { renderChart } from '../lib/chart';
 import { groupLabel, siteGroups } from '../lib/filters';
+import { pageTitle } from '../brand';
 import {
   card,
   errorState,
@@ -71,11 +72,11 @@ export async function renderSiteDetail(
   }
   if (!ctx.isCurrent()) return;
   if (!site) {
-    document.title = 'Site not found · PMW Analytics Health';
+    document.title = pageTitle('Site not found');
     main.innerHTML = notFound(`No monitored site with the ID “${id}”.`);
     return;
   }
-  document.title = `${site.name} · PMW Analytics Health`;
+  document.title = pageTitle(site.name);
   const s = site;
   const meta = STATUS_META[s.status];
   setSamplePill(!!s.isSample);
@@ -208,7 +209,7 @@ function issueItem(i: Issue): string {
     <div class="issue-f">
       ${c ? `<span class="issue-cmp">${esc(metricName)}: previous period <b>${fmtInt(c.previous)}</b> → current <b>${fmtInt(c.current)}</b> <span class="${c.changePct < 0 ? 'c-poor' : 'c-good'}">(${esc(fmtPct(c.changePct))})</span></span>` : ''}
       <span>Detected ${esc(fmtDateTime(i.detectedAt))}</span>
-      <span title="${esc(`Issue code from n8n: ${i.code}`)}">${esc(issueLabel(i.code, i.code))}</span>
+      <span title="${esc(`Issue code${__DEMO__ ? '' : ' from n8n'}: ${i.code}`)}">${esc(issueLabel(i.code, i.code))}</span>
     </div></article>`;
 }
 
@@ -243,8 +244,12 @@ function inventory(s: SiteDetail): string {
     x ? `<code>${esc(x)}</code>` : '<span class="c-muted">Not set</span>';
   return `<dl class="kv">
     <dt>Domain</dt><dd>${esc(s.domain)}</dd>
-    <dt>Group</dt><dd>${siteGroups(s).length ? esc(siteGroups(s).map(groupLabel).join(', ')) : '<span class="c-muted">Not set</span>'}</dd>
-    <dt>GA4 property</dt><dd>${v(s.ga4PropertyId)}</dd>
+    ${
+      __DEMO__
+        ? ''
+        : `<dt>Group</dt><dd>${siteGroups(s).length ? esc(siteGroups(s).map(groupLabel).join(', ')) : '<span class="c-muted">Not set</span>'}</dd>
+    <dt>GA4 property</dt><dd>${v(s.ga4PropertyId)}</dd>`
+    }
     <dt>Measurement ID</dt><dd>${v(s.ga4MeasurementId)}</dd>
     <dt>GTM container</dt><dd>${v(s.gtmContainerId)}</dd>
     <dt>Events</dt><dd>${s.expectedEvents.length} expected</dd>

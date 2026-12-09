@@ -102,6 +102,7 @@ export async function renderPageViews(ctx: ViewContext, params: URLSearchParams)
       ['all', 'All sites', sites.length],
       ...groupTabs(sites),
     ];
+    $('#group-tabs', main)!.hidden = tabs.length < 2;
     $('#group-tabs', main)!.innerHTML = tabs
       .map(
         ([k, label, n]) =>
@@ -237,7 +238,7 @@ export async function renderPageViews(ctx: ViewContext, params: URLSearchParams)
       <thead><tr>${head}</tr></thead>
       <tbody><tr class="total-row">${totalRow}</tr>${bodyRows || `<tr><td colspan="99" class="c-muted">No sites match “${esc(state.q)}”.</td></tr>`}</tbody>
     </table></div>
-    <p class="note" style="padding:10px 14px;margin:0">Page views = GA4 “Views”. “Last 12 months” adds up the 12 full months; the current month is still filling in. A site in two groups (e.g. Elite + PMI) is counted once in “All sites”.${
+    <p class="note" style="padding:10px 14px;margin:0">Page views = GA4 “Views”. “Last 12 months” adds up the 12 full months; the current month is still filling in. A site in two groups${__DEMO__ ? '' : ' (e.g. Elite + PMI)'} is counted once in “All sites”.${
       t.missing.length
         ? ` Not counted yet (no GA4 data): ${t.missing.map((s) => esc(s.name)).join(', ')}.`
         : ''
@@ -289,7 +290,7 @@ export async function renderPageViews(ctx: ViewContext, params: URLSearchParams)
     const a = document.createElement('a');
     const month = table.months.at(-2) ?? table.months.at(-1) ?? 'export';
     a.href = url;
-    a.download = `pmw-page-views-${group}-${month}.csv`;
+    a.download = `${__DEMO__ ? 'demo' : 'pmw'}-page-views-${group}-${month}.csv`;
     document.body.append(a);
     a.click();
     a.remove();

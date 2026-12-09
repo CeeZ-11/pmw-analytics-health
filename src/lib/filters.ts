@@ -27,13 +27,15 @@ export const DEFAULT_QUERY: SiteQuery = {
 
 /** Groups always offered, in this order, even before they have sites. Any
  *  other group n8n sends shows up after these automatically. */
-export const KNOWN_GROUPS: Array<[string, string]> = [
-  ['elite', 'Elite'],
-  ['pmi', 'PMI'],
-];
+export const KNOWN_GROUPS: Array<[string, string]> = __DEMO__
+  ? [] // The demo shows no portfolio groups.
+  : [
+      ['elite', 'Elite'],
+      ['pmi', 'PMI'],
+    ];
 
 /** Display names for other groups that need special casing. */
-const GROUP_LABELS: Record<string, string> = { pmw: 'PMW' };
+const GROUP_LABELS: Record<string, string> = __DEMO__ ? {} : { pmw: 'PMW' };
 
 export function groupLabel(slug: string | null | undefined): string {
   if (!slug) return 'Ungrouped';

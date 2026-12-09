@@ -26,4 +26,7 @@ export function readConfig(env: Record<string, string | undefined>): AppConfig {
   };
 }
 
-export const config: AppConfig = readConfig(import.meta.env as Record<string, string | undefined>);
+// Pure: the portfolio demo never reads it, so it is left out of that build.
+export const config: AppConfig = /* @__PURE__ */ readConfig(
+  import.meta.env as Record<string, string | undefined>,
+);

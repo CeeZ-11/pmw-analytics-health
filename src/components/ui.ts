@@ -27,6 +27,8 @@ export function initials(name: string): string {
 
 /** Shown on every page in mock mode: the numbers are not real. */
 export function sampleNotice(source: 'mock' | 'api', isSample = false): string {
+  if (__DEMO__)
+    return `<div class="sample-note demo-note" role="note">${ICONS.info}<span><b>Demo · sample data.</b> Every site, domain, ID and number on this page is made up. Nothing here is fetched from anywhere.</span><a href="${href.integration()}">About this demo →</a></div>`;
   if (source !== 'mock' && !isSample) return '';
   return `<div class="sample-note" role="note">${ICONS.info}<span><b>Sample data.</b> Sites, IDs and numbers are fictional — ${source === 'mock' ? 'the dashboard isn\u2019t connected to n8n yet.' : 'n8n is serving seed data until the monitoring workflow runs.'}</span><a href="${href.integration()}">How to connect →</a></div>`;
 }
@@ -61,10 +63,13 @@ export function accessForm(rejected: boolean, retryId = 'retry'): string {
 
 export function errorState(err: unknown, retryId = 'retry'): string {
   const e = err instanceof DataError ? err : null;
-  if (e?.kind === 'auth') return accessForm(e.status !== undefined && !!getAccessKey(), retryId);
-  if (e?.kind === 'network' && !getAccessKey()) return accessForm(false, retryId);
-  const title =
-    e?.kind === 'contract'
+  // The demo has no API and no access key: errors just show the message.
+  if (!__DEMO__ && e?.kind === 'auth')
+    return accessForm(e.status !== undefined && !!getAccessKey(), retryId);
+  if (!__DEMO__ && e?.kind === 'network' && !getAccessKey()) return accessForm(false, retryId);
+  const title = __DEMO__
+    ? 'Couldn’t load the sample data'
+    : e?.kind === 'contract'
       ? 'Unexpected response from n8n'
       : e?.kind === 'timeout'
         ? 'n8n took too long to respond'
@@ -81,6 +86,7 @@ export function notFound(what: string): string {
 
 /** Switch between the monitored sites' page views and every PMW GA4 property. */
 export function pageViewsScope(active: 'monitored' | 'all'): string {
+  if (__DEMO__) return '';
   const tab = (key: 'monitored' | 'all', label: string, to: string) =>
     `<a class="${active === key ? 'is-active' : ''}" href="${to}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`;
   return `<nav class="seg scope-tabs" aria-label="Which sites">${tab('monitored', 'Monitored sites', href.pageViews())}${tab('all', 'All PMW sites', href.allSites())}</nav>`;

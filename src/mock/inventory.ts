@@ -55,9 +55,14 @@ function site(
     scenario,
     baseUsers,
     // Sample split so local dev shows both groups.
-    group: n <= 13 ? 'elite' : 'pmi',
-    // One sample site in both groups.
-    ...(n === 13 ? { groups: ['elite', 'pmi'] } : {}),
+    // (The portfolio demo shows no groups.)
+    ...(__DEMO__
+      ? {}
+      : {
+          group: n <= 13 ? 'elite' : 'pmi',
+          // One sample site in both groups.
+          ...(n === 13 ? { groups: ['elite', 'pmi'] } : {}),
+        }),
   };
 }
 
@@ -100,9 +105,9 @@ export const MOCK_SITES: MockSite[] = [
     true,
   ),
   site(
-    'mesa-verde-pm',
-    'Mesa Verde PM',
-    'mesaverdepm.example',
+    'saguaro-flats',
+    'Saguaro Flats PM',
+    'saguaroflatspm.example',
     6,
     'expected_conversion_missing',
     470,
@@ -139,7 +144,15 @@ export const MOCK_SITES: MockSite[] = [
     380,
     true,
   ),
-  site('coastal-key', 'Coastal Key Management', 'coastalkey.example', 15, 'healthy', 1150, true),
+  site(
+    'driftwood-key',
+    'Driftwood Key Management',
+    'driftwoodkey.example',
+    15,
+    'healthy',
+    1150,
+    true,
+  ),
   site('redstone', 'Redstone Leasing Group', 'redstoneleasing.example', 16, 'no_recent_data', 330),
   site('ironwood', 'Ironwood Property Partners', 'ironwoodpp.example', 17, 'healthy', 640, true),
   site('bluebird', 'Bluebird Rentals', 'bluebirdrentals.example', 18, 'duplicate_tracking', 450),

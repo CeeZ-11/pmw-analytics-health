@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-demo/
 coverage/
 .env
 .env.*
@@ -23,3 +24,6 @@ client_secret*.json
 
 # Internal review exports (client data) — never commit
 private/
+
+# Crash dumps from Git Bash tools on Windows
+*.stackdump

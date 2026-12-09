@@ -12,6 +12,22 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["vite", "preview", "--port", "5175", "--strictPort"],
       "port": 5175
+    },
+    {
+      "name": "preview-demo",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "--mode",
+        "demo",
+        "--outDir",
+        "dist-demo",
+        "--port",
+        "5176",
+        "--strictPort"
+      ],
+      "port": 5176
     }
   ]
 }

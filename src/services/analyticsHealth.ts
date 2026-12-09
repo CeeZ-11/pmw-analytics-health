@@ -5,13 +5,18 @@
 import { config } from '../config';
 import { createApiProvider } from './apiProvider';
 import { createMockProvider } from './mockProvider';
+import { createDemoProvider } from '../demo/demoProvider';
 import type { HealthDataProvider } from './provider';
 
 export { DataError } from './provider';
 export type { HealthDataProvider } from './provider';
 
-let provider: HealthDataProvider =
-  config.dataSource === 'api' ? createApiProvider(config) : createMockProvider();
+// The portfolio demo always uses its own sample data; the API provider is left out of that build.
+let provider: HealthDataProvider = __DEMO__
+  ? createDemoProvider()
+  : config.dataSource === 'api'
+    ? createApiProvider(config)
+    : createMockProvider();
 
 /** Test seam: swap the provider without touching the views. */
 export function setProvider(p: HealthDataProvider): void {

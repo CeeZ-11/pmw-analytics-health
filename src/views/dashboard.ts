@@ -78,8 +78,10 @@ function paint(ctx: ViewContext, data: DashData, query: SiteQuery) {
   const { summary } = data;
   main.innerHTML = `<div class="view" id="view">
     ${pageHead(
-      'Analytics Health',
-      'Which PMW sites are healthy, which have tracking or data issues, and which need attention.',
+      __DEMO__ ? 'Site tracking overview' : 'Analytics Health',
+      __DEMO__
+        ? 'Every morning each site gets checked: is the analytics tag there, is data arriving, did anything drop? Click a site for the detail.'
+        : 'Which PMW sites are healthy, which have tracking or data issues, and which need attention.',
       `<button class="btn btn-ghost" id="refresh" title="Reload results from ${analyticsHealth.source === 'mock' ? 'sample data' : 'n8n'}">${ICONS.refresh}Refresh</button>`,
     )}
     ${sampleNotice(analyticsHealth.source, !!summary.isSample)}
@@ -188,6 +190,8 @@ function renderGroupTabs({ sites }: DashData, state: SiteQuery) {
     ['all', 'All sites', sites.length],
     ...groupTabs(sites),
   ];
+  // Only "All sites": no tabs to choose from (the demo has no groups).
+  $('#group-tabs')!.hidden = tabs.length < 2;
   $('#group-tabs')!.innerHTML = tabs
     .map(
       ([g, label, n]) =>

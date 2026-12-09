@@ -1,0 +1,199 @@
+/* Portfolio demo theme (npm run build:demo only; loaded after app.css by
+ * src/demo/entry.ts). A warm near-black with an orange accent and rounder,
+ * roomier cards, so the demo is clearly its own version and not a copy of
+ * the internal dashboard's look. System fonts only: nothing is downloaded. */
+:root {
+  --bg: #0f0f10;
+  --bg-2: #0f0f10;
+  --panel: #171719;
+  --panel-2: #1d1d20;
+  --line: #262629;
+  --line-2: #323236;
+  --row-line: #222225;
+  --row-hover: #1f1d1b;
+  --text: #f2efea;
+  --text-2: #b9b3aa;
+  --text-3: #8f8a83;
+  --accent: #ff8a3d;
+  --accent-2: #ffa86b;
+  --good: #3ccf8e;
+  --warn: #f5c04a;
+  --poor: #ff5f57;
+  --good-bg: rgba(60, 207, 142, 0.13);
+  --warn-bg: rgba(245, 192, 74, 0.13);
+  --poor-bg: rgba(255, 95, 87, 0.14);
+  --info-bg: rgba(255, 138, 61, 0.14);
+  --muted-bg: #222225;
+  --radius: 14px;
+}
+
+body {
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 13.5px;
+}
+code {
+  color: #ffd2b3;
+}
+[hidden] {
+  display: none !important;
+}
+
+/* Shell: a taller top bar, no dividing lines, the rail sits on the page. */
+.shell {
+  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-rows: 52px minmax(0, 1fr);
+}
+.rail {
+  border-right: 0;
+  padding-top: 60px;
+  gap: 10px;
+}
+.rail-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+}
+.rail-btn.is-active {
+  color: var(--accent);
+  background: var(--info-bg);
+  box-shadow: none;
+}
+.topbar {
+  margin-left: -56px;
+  padding: 0 22px;
+  border-bottom: 0;
+  background: rgba(15, 15, 16, 0.88);
+  backdrop-filter: blur(8px);
+}
+.brand {
+  font-size: 16px;
+  gap: 9px;
+}
+.brand-mark {
+  color: #0f0f10;
+  background: var(--accent);
+  border-radius: 999px;
+  padding: 3px 8px;
+}
+.brand-demo {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.main {
+  padding: 22px 30px 40px;
+  gap: 18px;
+  max-width: 1360px;
+}
+
+/* The "Demo · sample data" badge in the top bar, on every view. */
+.pill.demo-badge {
+  background: var(--info-bg);
+  color: var(--accent-2);
+  border: 1px solid rgba(255, 138, 61, 0.45);
+  border-radius: 999px;
+  font-weight: 600;
+  padding: 3px 10px;
+}
+.sample-note.demo-note {
+  background: rgba(255, 138, 61, 0.08);
+  border-color: rgba(255, 138, 61, 0.3);
+  color: var(--text-2);
+}
+.sample-note.demo-note svg,
+.sample-note.demo-note a {
+  color: var(--accent-2);
+}
+
+/* Page head */
+.ws-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Cards and tiles: rounder, roomier; the tile's colour bar runs along the top. */
+.card {
+  border-radius: var(--radius);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset;
+}
+.card-h {
+  padding: 16px 18px 10px;
+}
+.stats {
+  gap: 14px;
+}
+.stat {
+  border-radius: var(--radius);
+  padding: 18px 18px 16px;
+}
+.stat::before {
+  right: 0;
+  bottom: auto;
+  width: auto;
+  height: 3px;
+}
+.stat.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Controls */
+.btn,
+.input,
+select.input {
+  border-radius: 10px;
+}
+.btn-primary {
+  color: #0f0f10;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-2);
+}
+.btn-ghost:hover:not(:disabled) {
+  border-color: #4a4540;
+}
+.input {
+  background: #121213;
+}
+.seg {
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+  background: var(--panel);
+}
+.seg button {
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+.seg button + button {
+  border-left: 0;
+}
+.seg button.is-active {
+  background: var(--accent);
+  color: #0f0f10;
+}
+.chip.is-active {
+  background: var(--info-bg);
+}
+
+/* Tables */
+.tbl th,
+.tbl th.sticky-col {
+  background: #141415;
+}
+.site-ini {
+  background: rgba(255, 138, 61, 0.16);
+  color: var(--accent-2);
+}
+.tooltip {
+  background: #121213;
+  border-radius: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #333336;
+}

@@ -25,17 +25,30 @@ export interface ChartOptions {
   tipLabel?: (p: SeriesPoint, i: number) => string;
 }
 
-const C = {
-  line: '#5aa2ff',
-  fillTop: 'rgba(90,162,255,0.22)',
-  fillBottom: 'rgba(90,162,255,0)',
-  bar: 'rgba(90,162,255,0.55)',
-  barHi: '#5aa2ff',
-  grid: 'rgba(140,160,190,0.12)',
-  axis: '#8494ab',
-  band: 'rgba(90,162,255,0.06)',
-  cursor: 'rgba(230,237,247,0.35)',
-};
+const C = __DEMO__
+  ? {
+      // Portfolio demo: orange on warm black (styles/demo.css).
+      line: '#ff8a3d',
+      fillTop: 'rgba(255,138,61,0.22)',
+      fillBottom: 'rgba(255,138,61,0)',
+      bar: 'rgba(255,138,61,0.55)',
+      barHi: '#ff8a3d',
+      grid: 'rgba(190,180,170,0.10)',
+      axis: '#8f8a83',
+      band: 'rgba(255,138,61,0.06)',
+      cursor: 'rgba(242,239,234,0.35)',
+    }
+  : {
+      line: '#5aa2ff',
+      fillTop: 'rgba(90,162,255,0.22)',
+      fillBottom: 'rgba(90,162,255,0)',
+      bar: 'rgba(90,162,255,0.55)',
+      barHi: '#5aa2ff',
+      grid: 'rgba(140,160,190,0.12)',
+      axis: '#8494ab',
+      band: 'rgba(90,162,255,0.06)',
+      cursor: 'rgba(230,237,247,0.35)',
+    };
 
 let tipEl: HTMLDivElement | null = null;
 export function showTip(e: MouseEvent, html: string): void {
