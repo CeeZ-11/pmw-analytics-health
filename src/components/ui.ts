@@ -37,6 +37,9 @@ export function sampleNotice(source: 'mock' | 'api', isSample = false): string {
 export function tagOnlyNotice(count: number, what = 'GA4 data'): string {
   if (!count) return '';
   const lead = count === 1 ? 'This site is' : `${count} sites are`;
+  // The demo stays generic: how the internal tool gets GA4 access is not for a public page.
+  if (__DEMO__)
+    return `<div class="sample-note" role="note">${ICONS.info}<span><b>${lead} on tag checks only.</b> ${count === 1 ? 'Its' : 'Their'} ${esc(what)} can’t be read yet, so only the website tag checks run for ${count === 1 ? 'it' : 'them'}.</span></div>`;
   return `<div class="sample-note" role="note">${ICONS.info}<span><b>${lead} on tag checks only.</b> Reading ${esc(what)} for ${count === 1 ? 'it' : 'them'} needs admin approval: a Google Workspace admin must trust the monitor, or the GA4 account’s admin must add it. The website tag checks (GA4 tag, GTM, measurement ID) still run daily.</span></div>`;
 }
 

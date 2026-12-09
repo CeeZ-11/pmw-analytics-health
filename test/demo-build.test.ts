@@ -80,3 +80,18 @@ describe('the demo build', () => {
     expect(Object.values(files).join('\n')).toContain('Demo · sample data');
   });
 });
+
+describe('the demo theme on phones', () => {
+  // Dec 2026: demo.css set the desktop grid for every width and squeezed the
+  // page to ~130px on phones, because it loads after app.css's phone layout.
+  it('keeps its desktop shell sizes inside a desktop-only media query', () => {
+    const css = readFileSync('src/styles/demo.css', 'utf8');
+    const desktop = css.indexOf('@media (min-width: 761px)');
+    expect(desktop).toBeGreaterThan(-1);
+    for (const rule of ['grid-template-columns: 56px', 'margin-left: -56px'])
+      expect(css.indexOf(rule), rule).toBeGreaterThan(desktop);
+    const end = css.indexOf('\n}\n', desktop);
+    for (const rule of ['grid-template-columns: 56px', 'margin-left: -56px'])
+      expect(css.indexOf(rule), rule).toBeLessThan(end);
+  });
+});
