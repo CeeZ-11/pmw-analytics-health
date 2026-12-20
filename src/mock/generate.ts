@@ -374,6 +374,12 @@ export function mockAllProperties(now = new Date()): AllPropertiesReport {
       mids: opts.mids ?? `G-${id.slice(-6).toUpperCase().padStart(10, 'X')}`,
       logins: opts.logins ?? [Number(id.slice(-1)) % 4],
       m,
+      // Sessions run at roughly a third of page views. Properties only the first
+      // (blocked) login sees have no sessions yet, like the live data today.
+      s: (opts.logins ?? [Number(id.slice(-1)) % 4]).every((l) => l === 0)
+        ? null
+        : m.map((v, i) => Math.round(v * (0.3 + rng(hashSeed(`${id}s${i}`))() * 0.1))),
+      readAt: now.toISOString(),
       last: lastWith(m),
     });
   };

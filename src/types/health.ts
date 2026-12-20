@@ -223,6 +223,12 @@ export interface GaProperty {
   logins: number[];
   /** Page views per month, aligned with AllPropertiesReport.months. */
   m: number[];
+  /** Sessions per month, aligned the same way. Missing or null when this
+   *  property's sessions were never read (e.g. its only login is blocked). */
+  s?: number[] | null;
+  /** When this property was last read (ISO). Older than the report's runAt
+   *  when its login could not be read in the latest run. */
+  readAt?: string | null;
   /** Last month with any page views ("YYYY-MM"), or null. */
   last: string | null;
   /** A team decision to count or leave out this property. */

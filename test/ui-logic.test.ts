@@ -28,6 +28,7 @@ import {
   analyseProperties,
   DEFAULT_RULES,
   isCounted,
+  ruleReason,
   totals,
 } from '../src/lib/allProperties';
 
@@ -305,12 +306,46 @@ describe('all PMW sites', () => {
 
   it('exports every property with why it was left out', () => {
     const r = report([prop('a'), prop('rv', { account: 'Rentvine', name: '=cmd' })]);
-    const csv = allPropertiesCsv(analyseProperties(r), r, DEFAULT_RULES, {}, monthLabel)
-      .trim()
-      .split('\r\n');
-    expect(csv[0]).toContain('Oct 2026 (to date),Total (last 4 full months)');
+    const csv = allPropertiesCsv(r, DEFAULT_RULES, {}, monthLabel).trim().split('\r\n');
+    expect(csv[0]).toContain('Oct 2026 page views (to date),Page views (last 4 full months)');
+    expect(csv[0]).toContain('Oct 2026 sessions (to date),Sessions (last 4 full months)');
     expect(csv[1]!.startsWith("No,Not a client site,Rentvine,'=cmd,rv")).toBe(true);
     expect(csv[2]!.startsWith('Yes,,Account a,Property a,a,')).toBe(true);
+  });
+
+  it('sessions: same properties counted, unread ones left out instead of counted as 0', () => {
+    const r = report([
+      prop('big', { site: 'https://same.example', s: [40, 40, 40, 40, 20] }),
+      // fewer page views but more sessions: still the duplicate, ranked by page views
+      prop('small', { site: 'https://same.example', m: [1, 1, 1, 1, 0], s: [90, 90, 90, 90, 9] }),
+      prop('blocked', { s: null }),
+      prop('teamYes', { team: { counted: true, note: '' } }),
+    ]);
+    const views = analyseProperties(r);
+    expect(views.every((p) => !p.nodata)).toBe(true);
+    const rows = analyseProperties(r, 'sessions');
+    const f = Object.fromEntries(rows.map((x) => [x.id, x]));
+    expect(f.small!.dupOf).toBe('big');
+    expect(f.big!.total).toBe(160);
+    expect(f.big!.viewsTotal).toBe(400);
+    expect(f.blocked).toMatchObject({ nodata: true, zero: false });
+    expect(ruleReason(f.blocked!, DEFAULT_RULES)).toBe('nodata');
+    // never counted, whatever the device or the team chose
+    expect(isCounted(f.blocked!, DEFAULT_RULES, { blocked: true })).toBe(false);
+    expect(isCounted(f.teamYes!, DEFAULT_RULES)).toBe(false);
+    const t = totals(
+      rows.filter((p) => isCounted(p, DEFAULT_RULES)),
+      months,
+    );
+    expect(t).toMatchObject({ count: 1, total: 160, avg: 40 });
+    const csv = allPropertiesCsv(r, DEFAULT_RULES, {}, monthLabel).trim().split('\r\n');
+    const big = csv.find((l) => l.includes(',big,'))!;
+    expect(big).toContain(',100,100,100,100,50,400,40,40,40,40,20,160,40,');
+    const blocked = csv.find((l) => l.includes(',blocked,'))!;
+    // counted by the page-view rules; its sessions just aren't in the file
+    expect(blocked.startsWith('Yes,,')).toBe(true);
+    expect(blocked).toContain(',No,100,');
+    expect(blocked).toContain(',400,,,,,,,,');
   });
 
   it('mock data covers every rule', async () => {

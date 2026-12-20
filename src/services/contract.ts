@@ -95,6 +95,11 @@ export function assertAllProperties(v: unknown): AllPropertiesReport {
     if (!Array.isArray(p.m) || p.m.length !== n || !p.m.every((x) => typeof x === 'number'))
       fail('all properties', `"m" must hold ${n} monthly numbers for property ${p.id}`);
     if (!Array.isArray(p.logins)) fail('all properties', '"logins" must be a list');
+    if (
+      p.s != null &&
+      (!Array.isArray(p.s) || p.s.length !== n || !p.s.every((x) => typeof x === 'number'))
+    )
+      fail('all properties', `"s" must hold ${n} monthly numbers for property ${p.id}`);
   }
   return v as unknown as AllPropertiesReport;
 }

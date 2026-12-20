@@ -254,14 +254,21 @@ Every GA4 property the PMW Google logins can see, from the latest run of the
       "mids": "G-XXXXXXXXXX",
       "logins": [0, 1],
       "m": [2100, 1800, 1950, 2400, 2250, 2300, 2250, 2600, 2200, 2450, 2600, 2900, 1450],
+      "s": [800, 700, 760, 900, 850, 880, 860, 990, 840, 930, 990, 1100, 560],
       "last": "2026-10",
+      "readAt": "2026-10-14T18:30:48.699-04:00",
       "team": { "counted": false, "note": "optional — from pmw_all_properties_overrides" }
     }
   ]
 }
 ```
 
-`months` is 12 full months then the current month so far; `m` lines up with it.
+`months` is 12 full months then the current month so far; `m` (page views) and
+`s` (sessions) line up with it. `s` is `null` when the property's sessions were
+never read. The review saves sessions inside `monthsJson` under a `sessions` key
+(no extra column). Each login keeps the rows from its own latest run, so a login
+that could not be read (blocked) still shows its older numbers; `readAt` is when
+the property was last read.
 The dashboard decides what counts (`src/lib/allProperties.ts`): duplicate
 websites, PMI's roll-up property, non-client accounts (Rentvine, PMW, Testing
 Sandbox) and properties with no page views are left out by default. A row in
